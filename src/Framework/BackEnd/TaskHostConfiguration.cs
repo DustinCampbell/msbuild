@@ -481,15 +481,15 @@ internal class TaskHostConfiguration : INodePacket
         translator.Translate(
             collection: ref _warningsAsErrors,
             objectTranslator: (ITranslator t, ref string s) => t.Translate(ref s),
-            collectionFactory: count => EnumerableExtensions.NewHashSet(count, StringComparer.OrdinalIgnoreCase));
+            collectionFactory: count => HashSet.Create(count, StringComparer.OrdinalIgnoreCase));
         translator.Translate(
             collection: ref _warningsNotAsErrors,
             objectTranslator: (ITranslator t, ref string s) => t.Translate(ref s),
-            collectionFactory: count => EnumerableExtensions.NewHashSet(count, StringComparer.OrdinalIgnoreCase));
+            collectionFactory: count => HashSet.Create(count, StringComparer.OrdinalIgnoreCase));
         translator.Translate(
             collection: ref _warningsAsMessages,
             objectTranslator: (ITranslator t, ref string s) => t.Translate(ref s),
-            collectionFactory: count => EnumerableExtensions.NewHashSet(count, StringComparer.OrdinalIgnoreCase));
+            collectionFactory: count => HashSet.Create(count, StringComparer.OrdinalIgnoreCase));
     }
 
     /// <summary>

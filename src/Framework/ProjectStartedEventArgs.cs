@@ -496,7 +496,7 @@ namespace Microsoft.Build.Framework
             else
             {
                 int count = reader.ReadInt32();
-                HashSet<string> set = EnumerableExtensions.NewHashSet<string>(count, StringComparer.OrdinalIgnoreCase);
+                HashSet<string> set = HashSet.Create<string>(count, StringComparer.OrdinalIgnoreCase);
                 for (int i = 0; i < count; i++)
                 {
                     set.Add(reader.ReadString());

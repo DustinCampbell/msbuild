@@ -88,14 +88,14 @@ internal sealed class BuildCheckTracingEventArgs(
             DiagnosticSeverity defaultSeverity = (DiagnosticSeverity)reader.Read7BitEncodedInt();
             int explicitSeveritiesCount = reader.Read7BitEncodedInt();
             HashSet<DiagnosticSeverity> explicitSeverities =
-                EnumerableExtensions.NewHashSet<DiagnosticSeverity>(explicitSeveritiesCount);
+                HashSet.Create<DiagnosticSeverity>(explicitSeveritiesCount);
             for (int j = 0; j < explicitSeveritiesCount; j++)
             {
                 explicitSeverities.Add((DiagnosticSeverity)reader.Read7BitEncodedInt());
             }
             int projectNamesWhereEnabledCount = reader.Read7BitEncodedInt();
             HashSet<string> projectNamesWhereEnabled =
-                EnumerableExtensions.NewHashSet<string>(projectNamesWhereEnabledCount);
+                HashSet.Create<string>(projectNamesWhereEnabledCount);
             for (int j = 0; j < projectNamesWhereEnabledCount; j++)
             {
                 projectNamesWhereEnabled.Add(reader.ReadString());
