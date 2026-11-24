@@ -169,9 +169,9 @@ public class ParserTest
     [InlineData("f(a", 4)]
     public void ReportsErrorPosition(string expression, int expectedPosition)
     {
-        Parser parser = new();
-        _ = Should.Throw<InvalidProjectFileException>(() => parser.Parse(expression, ParserOptions.AllowAll, MockElementLocation.Instance));
-        parser.errorPosition.ShouldBe(expectedPosition);
+        Parser parser = new(expression, ParserOptions.AllowAll, MockElementLocation.Instance);
+        _ = Should.Throw<InvalidProjectFileException>(() => parser.Parse());
+        parser.ErrorPosition.ShouldBe(expectedPosition);
     }
 
     [Theory]
@@ -240,10 +240,9 @@ public class ParserTest
         MockLoggingService loggingService = new(_ => warningLogged = true);
         EvaluationLoggingContext loggingContext = new(
             loggingService, BuildEventContext.Invalid, MockElementLocation.Instance.File);
-        Parser parser = new();
+        Parser parser = new(condition, ParserOptions.AllowProperties | (ParserOptions)allowedMetadata, MockElementLocation.Instance);
 
-        _ = parser.Parse(
-            condition, ParserOptions.AllowProperties | (ParserOptions)allowedMetadata, MockElementLocation.Instance, loggingContext);
+        _ = parser.Parse(loggingContext);
         parser.LogWarnings(condition, loggingContext);
 
         warningLogged.ShouldBeFalse();
@@ -278,9 +277,9 @@ public class ParserTest
         EvaluationLoggingContext loggingContext = new(
             loggingService, BuildEventContext.Invalid, MockElementLocation.Instance.File);
 
-        Parser parser = new();
+        Parser parser = new(condition, ParserOptions.AllowAll, MockElementLocation.Instance);
 
-        _ = parser.Parse(condition, ParserOptions.AllowAll, MockElementLocation.Instance, loggingContext);
+        _ = parser.Parse(loggingContext);
         parser.LogWarnings(condition, loggingContext);
 
         warningCount.ShouldBe(expectedWarning ? 1 : 0);
@@ -307,15 +306,16 @@ public class ParserTest
         EvaluationLoggingContext loggingContext = new(
             loggingService, BuildEventContext.Invalid, MockElementLocation.Instance.File);
 
-        Parser parser = new();
+        Parser parser = new(expression, ParserOptions.AllowAll, MockElementLocation.Instance);
 
-        _ = parser.Parse(expression, ParserOptions.AllowAll, MockElementLocation.Instance, loggingContext);
+        _ = parser.Parse(loggingContext);
 
         warningCount.ShouldBe(0);
         parser.LogWarnings(expression, loggingContext);
         warningCount.ShouldBe(expectedWarningCount);
 
-        _ = parser.Parse("true", ParserOptions.AllowAll, MockElementLocation.Instance, loggingContext);
+        parser = new("true", ParserOptions.AllowAll, MockElementLocation.Instance);
+        _ = parser.Parse(loggingContext);
         parser.LogWarnings("true", loggingContext);
         warningCount.ShouldBe(expectedWarningCount);
     }
@@ -339,10 +339,10 @@ public class ParserTest
         });
         EvaluationLoggingContext loggingContext = new(
             loggingService, BuildEventContext.Invalid, MockElementLocation.Instance.File);
-        Parser parser = new();
+        Parser parser = new(expression, ParserOptions.AllowAll, MockElementLocation.Instance);
 
         InvalidProjectFileException exception = Should.Throw<InvalidProjectFileException>(() =>
-            parser.Parse(expression, ParserOptions.AllowAll, MockElementLocation.Instance, loggingContext));
+            parser.Parse(loggingContext));
 
         warningCount.ShouldBe(expectedWarningCount);
         _ = ResourceUtilities.FormatResourceStringStripCodeAndKeyword(out string? expectedCode, out _, expectedErrorResource);
@@ -352,17 +352,17 @@ public class ParserTest
     private static void AssertParseError(
         string condition, string expectedResource, int expectedPosition, object?[] expectedArguments, ParserOptions options = ParserOptions.AllowAll)
     {
-        Parser parser = new();
+        Parser parser = new(condition, options, MockElementLocation.Instance);
         InvalidProjectFileException exception = Should.Throw<InvalidProjectFileException>(() =>
-            parser.Parse(condition, options, MockElementLocation.Instance));
+            parser.Parse());
         string expectedMessage = ResourceUtilities.FormatResourceStringStripCodeAndKeyword(
             out string? expectedCode, out _, expectedResource, expectedArguments);
 
-        parser.errorPosition.ShouldBe(expectedPosition);
+        parser.ErrorPosition.ShouldBe(expectedPosition);
         exception.ErrorCode.ShouldBe(expectedCode);
         exception.BaseMessage.ShouldBe(expectedMessage);
     }
 
     private static ParsedCondition Parse(string condition, ParserOptions options = ParserOptions.AllowAll) =>
-        new Parser().Parse(condition, options, MockElementLocation.Instance);
+        Parser.Parse(condition, options, MockElementLocation.Instance);
 }
