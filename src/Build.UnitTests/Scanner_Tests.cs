@@ -40,12 +40,12 @@ public class ScannerTest
         foreach (int expectedPosition in expectedPositions)
         {
             scanner.Advance().ShouldBeTrue();
-            scanner.GetErrorPosition().ShouldBe(expectedPosition);
+            scanner.TokenPosition.ShouldBe(expectedPosition);
         }
 
-        scanner.IsNext(TokenKind.EndOfInput).ShouldBeTrue();
+        scanner.IsKind(TokenKind.EndOfInput).ShouldBeTrue();
         scanner.Advance().ShouldBeTrue();
-        scanner.GetErrorPosition().ShouldBe(expectedPositions[^1]);
+        scanner.TokenPosition.ShouldBe(expectedPositions[^1]);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class ScannerTest
         AssertNextToken(scanner, TokenKind.Number);
         AssertNextToken(scanner, TokenKind.EqualTo);
         AssertNextToken(scanner, TokenKind.Number);
-        scanner.IsNextString().ShouldBe("1.1.");
+        scanner.CurrentTokenText.ShouldBe("1.1.");
         AssertNextToken(scanner, TokenKind.EndOfInput);
     }
 
@@ -63,9 +63,10 @@ public class ScannerTest
     public void ReportsSingleEqualsError()
     {
         Scanner scanner = ScanToError("a=b", ParserOptions.AllowProperties);
-        scanner.GetErrorResource().ShouldBe("IllFormedEqualsInCondition");
-        scanner.UnexpectedlyFound.ShouldBe("b");
-        scanner.GetErrorPosition().ShouldBe(3);
+        scanner.ErrorResource.ShouldBe("IllFormedEqualsInCondition");
+        scanner.ErrorFormatArg.ShouldBe("b");
+        scanner.TokenPosition.ShouldBe(2);
+        scanner.ErrorPosition.ShouldBe(3);
     }
 
     [Theory]
@@ -79,7 +80,7 @@ public class ScannerTest
     public void ReportsMalformedProperty(string expression, string expectedResource)
     {
         Scanner scanner = ScanToError(expression, ParserOptions.AllowProperties);
-        scanner.GetErrorResource().ShouldBe(expectedResource);
+        scanner.ErrorResource.ShouldBe(expectedResource);
     }
 
     [Theory]
@@ -103,10 +104,10 @@ public class ScannerTest
     {
         Scanner scanner = new(expression, ParserOptions.AllowAll);
         scanner.Advance().ShouldBeFalse();
-        scanner._errorState.ShouldBeTrue();
-        scanner.GetErrorResource().ShouldBe("UnexpectedCharacterInCondition");
-        scanner.GetErrorPosition().ShouldBe(expectedPosition);
-        scanner.UnexpectedlyFound.ShouldBe(expectedFormatArg ?? ResourceUtilities.GetResourceString("EndOfInputTokenName"));
+        scanner.HasError.ShouldBeTrue();
+        scanner.ErrorResource.ShouldBe("UnexpectedCharacterInCondition");
+        scanner.ErrorPosition.ShouldBe(expectedPosition);
+        scanner.ErrorFormatArg.ShouldBe(expectedFormatArg ?? ResourceUtilities.GetResourceString("EndOfInputTokenName"));
     }
 
     [Theory]
@@ -121,9 +122,9 @@ public class ScannerTest
     public void ReportsMalformedItemList(string expression, string expectedResource)
     {
         Scanner scanner = ScanToError(expression);
-        scanner.GetErrorResource().ShouldBe(expectedResource);
-        scanner.GetErrorPosition().ShouldBe(1);
-        scanner.UnexpectedlyFound.ShouldBeNull();
+        scanner.ErrorResource.ShouldBe(expectedResource);
+        scanner.ErrorPosition.ShouldBe(1);
+        scanner.ErrorFormatArg.ShouldBeNull();
     }
 
     [Theory]
@@ -133,8 +134,8 @@ public class ScannerTest
     public void ReportsUnterminatedQuotedString(string expression)
     {
         Scanner scanner = ScanToError(expression);
-        scanner.GetErrorResource().ShouldBe("IllFormedQuotedStringInCondition");
-        scanner.UnexpectedlyFound.ShouldBeNull();
+        scanner.ErrorResource.ShouldBe("IllFormedQuotedStringInCondition");
+        scanner.ErrorFormatArg.ShouldBeNull();
     }
 
     [Theory]
@@ -146,9 +147,9 @@ public class ScannerTest
     public void ReportsQuotedStringErrorForMalformedEmbeddedItemList(string expression, int expectedPosition)
     {
         Scanner scanner = ScanToError(expression);
-        scanner.GetErrorResource().ShouldBe("IllFormedQuotedStringInCondition");
-        scanner.GetErrorPosition().ShouldBe(expectedPosition);
-        scanner.UnexpectedlyFound.ShouldBeNull();
+        scanner.ErrorResource.ShouldBe("IllFormedQuotedStringInCondition");
+        scanner.ErrorPosition.ShouldBe(expectedPosition);
+        scanner.ErrorFormatArg.ShouldBeNull();
     }
 
     [Theory]
@@ -174,7 +175,7 @@ public class ScannerTest
     {
         Scanner scanner = new(expression, ParserOptions.AllowAll);
         AssertNextToken(scanner, TokenKind.Number);
-        scanner.IsNextString().ShouldBe(expression);
+        scanner.CurrentTokenText.ShouldBe(expression);
         AssertNextToken(scanner, TokenKind.EndOfInput);
     }
 
@@ -190,9 +191,9 @@ public class ScannerTest
     {
         Scanner scanner = new(expression, ParserOptions.AllowAll);
         AssertNextToken(scanner, TokenKind.Number);
-        scanner.IsNextString().ShouldBe(expectedNumber);
+        scanner.CurrentTokenText.ShouldBe(expectedNumber);
         AssertNextToken(scanner, (TokenKind)nextKind);
-        scanner.IsNextString().ShouldBe(expectedNextText);
+        scanner.CurrentTokenText.ShouldBe(expectedNextText);
         AssertNextToken(scanner, TokenKind.EndOfInput);
     }
 
@@ -248,7 +249,7 @@ public class ScannerTest
     {
         Scanner scanner = new(expression, ParserOptions.AllowAll);
         AssertNextToken(scanner, (TokenKind)expectedKind);
-        scanner.IsNextString().ShouldBe(expectedValue);
+        scanner.CurrentTokenText.ShouldBe(expectedValue);
         AssertNextToken(scanner, TokenKind.EndOfInput);
     }
 
@@ -293,7 +294,7 @@ public class ScannerTest
     {
         Scanner scanner = new(expression, ParserOptions.AllowAll);
         AssertNextToken(scanner, TokenKind.FunctionName);
-        scanner.IsNextString().ShouldBe("Foo");
+        scanner.CurrentTokenText.ShouldBe("Foo");
         AssertNextToken(scanner, TokenKind.LeftParenthesis);
 
         foreach (int argumentType in argumentKinds)
@@ -347,9 +348,9 @@ public class ScannerTest
     {
         Scanner scanner = new(expression, ParserOptions.AllowProperties);
         scanner.Advance().ShouldBeFalse();
-        scanner.GetErrorResource().ShouldBe("ItemListNotAllowedInThisConditional");
-        scanner.GetErrorPosition().ShouldBe(expectedPosition);
-        scanner.UnexpectedlyFound.ShouldBeNull();
+        scanner.ErrorResource.ShouldBe("ItemListNotAllowedInThisConditional");
+        scanner.ErrorPosition.ShouldBe(expectedPosition);
+        scanner.ErrorFormatArg.ShouldBeNull();
     }
 
     [Theory]
@@ -361,9 +362,9 @@ public class ScannerTest
         string expression, string expectedResource, int expectedPosition, string expectedName)
     {
         Scanner scanner = ScanToError(expression, ParserOptions.AllowProperties);
-        scanner.GetErrorResource().ShouldBe(expectedResource);
-        scanner.GetErrorPosition().ShouldBe(expectedPosition);
-        scanner.UnexpectedlyFound.ShouldBe(expectedName);
+        scanner.ErrorResource.ShouldBe(expectedResource);
+        scanner.ErrorPosition.ShouldBe(expectedPosition);
+        scanner.ErrorFormatArg.ShouldBe(expectedName);
     }
 
     [Fact]
@@ -372,23 +373,23 @@ public class ScannerTest
         Scanner scanner = new("1234 '@(foo)'", ParserOptions.AllowProperties);
         scanner.Advance().ShouldBeTrue();
         scanner.Advance().ShouldBeFalse();
-        scanner.GetErrorResource().ShouldBe("ItemListNotAllowedInThisConditional");
+        scanner.ErrorResource.ShouldBe("ItemListNotAllowedInThisConditional");
     }
 
     private static void AssertErrorPosition(string expression, ParserOptions options, int expectedPosition)
     {
         Scanner scanner = ScanToError(expression, options);
-        scanner.GetErrorPosition().ShouldBe(expectedPosition);
+        scanner.ErrorPosition.ShouldBe(expectedPosition);
     }
 
     private static Scanner ScanToError(string expression, ParserOptions options = ParserOptions.AllowAll)
     {
         Scanner scanner = new(expression, options);
-        while (scanner.Advance() && !scanner.IsNext(TokenKind.EndOfInput))
+        while (scanner.Advance() && !scanner.IsKind(TokenKind.EndOfInput))
         {
         }
 
-        scanner._errorState.ShouldBeTrue();
+        scanner.HasError.ShouldBeTrue();
         return scanner;
     }
 
@@ -404,6 +405,6 @@ public class ScannerTest
     private static void AssertNextToken(Scanner scanner, TokenKind expectedKind)
     {
         scanner.Advance().ShouldBeTrue();
-        scanner.IsNext(expectedKind).ShouldBeTrue();
+        scanner.IsKind(expectedKind).ShouldBeTrue();
     }
 }
