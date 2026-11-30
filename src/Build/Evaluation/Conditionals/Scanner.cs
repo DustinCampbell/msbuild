@@ -1,7 +1,6 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Build.Framework;
@@ -423,44 +422,6 @@ internal sealed class Scanner
     }
 
     /// <summary>
-    ///  Scans an unquoted property or metadata reference using property-syntax diagnostics.
-    /// </summary>
-    /// <returns>
-    ///  The reference text, including its prefix and parentheses, or <see langword="null"/> after
-    ///  recording a syntax error.
-    /// </returns>
-    private string? ScanPropertyOrItemMetadataText()
-    {
-        int start = _position; // set start so that we include "$(" or "%("
-        _position++;
-
-        if (!IsAtEnd && !At('('))
-        {
-            SetError("IllFormedPropertyOpenParenthesisInCondition", position: start + 1, formatArg: _text[_position].ToString());
-            return null;
-        }
-
-        if (!TryScanReferenceBody(_position, out int resultIndex))
-        {
-            SetError("IllFormedPropertySpaceInCondition", position: resultIndex, formatArg: _text[resultIndex].ToString());
-            return null;
-        }
-
-        _position = resultIndex;
-
-        // Maybe we need to generate an error for invalid characters in property/metadata name?
-        // For now, just wait and let the property/metadata evaluation handle the error case.
-        if (IsAtEnd)
-        {
-            SetError("IllFormedPropertyCloseParenthesisInCondition", position: start + 1, formatArg: EndOfInput);
-            return null;
-        }
-
-        _position++;
-        return _text.Substring(start, _position - start);
-    }
-
-    /// <summary>
     ///  Scans for a reference's matching closing parenthesis, checking whitespace along the way.
     /// </summary>
     /// <param name="startIndex">The zero-based index of the opening parenthesis.</param>
@@ -554,13 +515,35 @@ internal sealed class Scanner
     /// </returns>
     private bool TryScanProperty()
     {
-        if (ScanPropertyOrItemMetadataText() is string propertyExpression)
+        int start = _position;
+        _position++;
+
+        if (!IsAtEnd && !At('('))
         {
-            _current = Token.Property(propertyExpression);
-            return true;
+            SetError("IllFormedPropertyOpenParenthesisInCondition", position: start + 1, formatArg: _text[_position].ToString());
+            return false;
         }
 
-        return false;
+        if (!TryScanReferenceBody(_position, out int resultIndex))
+        {
+            SetError("IllFormedPropertySpaceInCondition", position: resultIndex, formatArg: _text[resultIndex].ToString());
+            return false;
+        }
+
+        _position = resultIndex;
+
+        if (IsAtEnd)
+        {
+            SetError("IllFormedPropertyCloseParenthesisInCondition", position: start + 1, formatArg: EndOfInput);
+            return false;
+        }
+
+        // Maybe we need to generate an error for invalid characters in property name?
+        // For now, just wait and let the property evaluation handle the error case.
+        _position++;
+        _current = Token.Property(_text.Substring(start, _position - start));
+
+        return true;
     }
 
     /// <summary>
@@ -575,31 +558,58 @@ internal sealed class Scanner
     /// </remarks>
     private bool TryScanItemMetadata()
     {
-        if (ScanPropertyOrItemMetadataText() is string itemMetadataExpression)
-        {
-            _current = Token.ItemMetadata(itemMetadataExpression);
+        int start = _position;
+        _position++;
 
-            return CheckForUnexpectedMetadata(itemMetadataExpression);
+        // Property scanning uses the correct error resources for parsing properties
+        // such as $(propertyname). At this stage in the Whidbey
+        // cycle, we're not allowed to add new string resources, so I can't add a new
+        // resource specific to item metadata, so here, we use
+        // the generic "UnexpectedCharacter".
+        if (!IsAtEnd && !At('('))
+        {
+            SetError("UnexpectedCharacterInCondition", position: start + 1, formatArg: _text[_position].ToString());
+            return false;
         }
 
-        // The ScanPropertyOrItemMetadataText method returns the correct error resources
-        // for parsing properties such as $(propertyname).  At this stage in the Whidbey
-        // cycle, we're not allowed to add new string resources, so I can't add a new
-        // resource specific to item metadata, so here, we just change the error to
-        // the generic "UnexpectedCharacter".
-        SetError("UnexpectedCharacterInCondition", _errorPosition, _errorFormatArg);
-        return false;
+        if (!TryScanReferenceBody(_position, out int resultIndex))
+        {
+            SetError("UnexpectedCharacterInCondition", position: resultIndex, formatArg: _text[resultIndex].ToString());
+            return false;
+        }
+
+        _position = resultIndex;
+
+        if (IsAtEnd)
+        {
+            SetError("UnexpectedCharacterInCondition", position: start + 1, formatArg: EndOfInput);
+            return false;
+        }
+
+        // Maybe we need to generate an error for invalid characters in metadata name?
+        // For now, just wait and let the metadata evaluation handle the error case.
+        _position++;
+
+        int length = _position - start;
+        if (!CheckForUnexpectedMetadata(start, length))
+        {
+            return false;
+        }
+
+        _current = Token.ItemMetadata(_text.Substring(start, length));
+        return true;
     }
 
     /// <summary>
     ///  Checks whether the metadata is permitted by the scanner's options.
     /// </summary>
-    /// <param name="expression">A metadata name, optionally qualified by item type, or a full <c>%(...)</c> reference.</param>
+    /// <param name="startIndex">The zero-based start of a metadata name or full <c>%(...)</c> reference in the condition.</param>
+    /// <param name="length">The number of characters in the name or reference, including any item-type qualifier.</param>
     /// <returns>
     ///  <see langword="true"/> if the metadata is permitted; otherwise, <see langword="false"/> after
     ///  recording the built-in or custom metadata restriction error.
     /// </returns>
-    private bool CheckForUnexpectedMetadata(string expression)
+    private bool CheckForUnexpectedMetadata(int startIndex, int length)
     {
         if ((_options & ParserOptions.AllowItemMetadata) == ParserOptions.AllowItemMetadata)
         {
@@ -607,35 +617,38 @@ internal sealed class Scanner
         }
 
         // Take off %( and )
-        if (expression.Length > 3 && expression is ['%', '(', .. string inner, ')'])
+        if (length > 3 && _text[startIndex] == '%' && _text[startIndex + 1] == '(' && _text[startIndex + length - 1] == ')')
         {
-            expression = inner;
+            startIndex += 2;
+            length -= 3;
         }
 
         // If it's like %(a.b) find 'b'
-        int period = expression.IndexOf('.');
-        if (period > 0 && period < expression.Length - 1)
+        int period = _text.IndexOf('.', startIndex, length);
+        if (period > startIndex && period < startIndex + length - 1)
         {
-            expression = expression.Substring(period + 1);
+            length -= period - startIndex + 1;
+            startIndex = period + 1;
         }
-
-        bool isItemSpecModifier = ItemSpecModifiers.IsItemSpecModifier(expression);
 
         // UNDONE: Both metadata restriction diagnostics use the zero-based '%' offset for quoted
         // references, but the one-based ')' position for unquoted references. Pass the reference's
         // one-based start position in a separate diagnostic fix.
-        if (((_options & ParserOptions.AllowBuiltInMetadata) == 0) &&
-            isItemSpecModifier)
+        if (ItemSpecModifiers.IsItemSpecModifier(_text, startIndex, length))
         {
-            SetError("BuiltInMetadataNotAllowedInThisConditional", position: _position, formatArg: expression);
-            return false;
+            if ((_options & ParserOptions.AllowBuiltInMetadata) == 0)
+            {
+                SetError("BuiltInMetadataNotAllowedInThisConditional", _position, formatArg: _text.Substring(startIndex, length));
+                return false;
+            }
         }
-
-        if (((_options & ParserOptions.AllowCustomMetadata) == 0) &&
-            !isItemSpecModifier)
+        else
         {
-            SetError("CustomMetadataNotAllowedInThisConditional", position: _position, formatArg: expression);
-            return false;
+            if ((_options & ParserOptions.AllowCustomMetadata) == 0)
+            {
+                SetError("CustomMetadataNotAllowedInThisConditional", _position, formatArg: _text.Substring(startIndex, length));
+                return false;
+            }
         }
 
         return true;
@@ -777,7 +790,8 @@ internal sealed class Scanner
 
                     if (Next('('))
                     {
-                        string name = string.Empty;
+                        int nameStart = _position + 2;
+                        int nameLength = 0;
 
                         int endOfName = _text.IndexOf(')', _position) - 1;
                         if (endOfName < 0)
@@ -788,10 +802,10 @@ internal sealed class Scanner
                         // If it's %(a.b) the name is just 'b'
                         if (_position + 3 < _text.Length)
                         {
-                            name = _text.Substring(_position + 2, endOfName - _position - 2 + 1);
+                            nameLength = endOfName - nameStart + 1;
                         }
 
-                        if (!CheckForUnexpectedMetadata(name))
+                        if (!CheckForUnexpectedMetadata(nameStart, nameLength))
                         {
                             return false;
                         }
@@ -834,9 +848,7 @@ internal sealed class Scanner
             return false;
         }
 
-        string originalTokenString = _text.Substring(start, _position - start);
-
-        _current = Token.String(originalTokenString, expandable);
+        _current = Token.String(_text.Substring(start, _position - start), expandable);
         _position++;
         return true;
     }
@@ -857,35 +869,36 @@ internal sealed class Scanner
         int start = _position;
 
         ScanSimpleStringChars();
+        int length = _position - start;
 
         // There is a bug here that spaces are not required around 'and' and 'or'. For example,
         // this works perfectly well:
         // Condition="%(a.Identity)!=''and%(a.m)=='1'"
         // Since people now depend on this behavior, we must not change it.
-        if (_text.AsSpan(start, _position - start).Equals("and".AsSpan(), StringComparison.OrdinalIgnoreCase))
+        if (length == 3 &&
+            _text[start] is 'a' or 'A' &&
+            _text[start + 1] is 'n' or 'N' &&
+            _text[start + 2] is 'd' or 'D')
         {
             _current = Token.And;
+            return true;
         }
-        else if (_text.AsSpan(start, _position - start).Equals("or".AsSpan(), StringComparison.OrdinalIgnoreCase))
+
+        if (length == 2 &&
+            _text[start] is 'o' or 'O' &&
+            _text[start + 1] is 'r' or 'R')
         {
             _current = Token.Or;
+            return true;
         }
-        else
-        {
-            int end = _position;
 
-            SkipWhiteSpace();
+        int end = _position;
 
-            if (At('('))
-            {
-                _current = Token.FunctionName(_text.Substring(start, end - start));
-            }
-            else
-            {
-                string tokenValue = _text.Substring(start, end - start);
-                _current = Token.String(tokenValue);
-            }
-        }
+        SkipWhiteSpace();
+
+        _current = At('(')
+            ? Token.FunctionName(_text.Substring(start, end - start))
+            : Token.String(_text.Substring(start, end - start));
 
         return true;
     }
@@ -910,31 +923,23 @@ internal sealed class Scanner
             // Hex number
             _position += 2;
             ScanHexDigits();
-            _current = Token.Number(_text.Substring(start, _position - start));
-            return true;
         }
-
-        // Decimal number
-        if (_text[_position] is '+' or '-')
+        else
         {
+            // Decimal number
             _position++;
-        }
 
-        do
-        {
-            ScanDigits();
-
-            if (At('.'))
+            while (!IsAtEnd)
             {
+                char ch = _text[_position];
+                if (ch != '.' && !char.IsDigit(ch))
+                {
+                    break;
+                }
+
                 _position++;
             }
-
-            if (!IsAtEnd)
-            {
-                ScanDigits();
-            }
         }
-        while (At('.'));
 
         // Do we need to error on malformed input like 0.00.00)? or will the conversion handle it?
         // For now, let the conversion generate the error.
@@ -948,17 +953,6 @@ internal sealed class Scanner
     private void SkipWhiteSpace()
     {
         while (!IsAtEnd && char.IsWhiteSpace(_text[_position]))
-        {
-            _position++;
-        }
-    }
-
-    /// <summary>
-    ///  Scans consecutive characters accepted by <see cref="char.IsDigit(char)"/>.
-    /// </summary>
-    private void ScanDigits()
-    {
-        while (!IsAtEnd && char.IsDigit(_text[_position]))
         {
             _position++;
         }

@@ -110,6 +110,11 @@ internal static class ItemSpecModifiers
     ///  instead of a dictionary lookup. Every length bucket is unique or disambiguated by at
     ///  most two character comparisons, so misses are rejected in O(1) with no hashing.
     /// </summary>
+    /// <param name="name">The modifier name to resolve.</param>
+    /// <param name="kind">The resolved modifier kind when the name is recognized.</param>
+    /// <returns>
+    ///  <see langword="true"/> if the name is a reserved item-spec modifier; otherwise, <see langword="false"/>.
+    /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryGetModifierKind(string name, out ItemSpecModifierKind kind)
     {
@@ -299,6 +304,223 @@ internal static class ItemSpecModifiers
         return false;
     }
 
+    /// <summary>
+    ///  Resolves a modifier name within a string range without allocating a substring.
+    /// </summary>
+    /// <param name="name">The string containing the modifier name.</param>
+    /// <param name="startIndex">The zero-based start of the modifier name.</param>
+    /// <param name="length">The number of characters in the modifier name.</param>
+    /// <param name="kind">The resolved modifier kind when the range is recognized.</param>
+    /// <returns>
+    ///  <see langword="true"/> if the range is a reserved item-spec modifier; otherwise, <see langword="false"/>.
+    /// </returns>
+    /// <exception cref="InternalErrorException">The range is outside <paramref name="name"/>.</exception>
+    /// <remarks>
+    ///  Kept separate from the whole-string overload so existing callers retain their
+    ///  <see cref="string.Equals(string, string, StringComparison)"/> comparisons without range validation.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TryGetModifierKind(string name, int startIndex, int length, out ItemSpecModifierKind kind)
+    {
+        if ((uint)startIndex > (uint)name.Length || (uint)length > (uint)(name.Length - startIndex))
+        {
+            ValidateRange(name, startIndex, length);
+        }
+
+        switch (length)
+        {
+            case 7:
+                // RootDir
+                if (string.Compare(name, startIndex, RootDir, 0, length, StringComparison.OrdinalIgnoreCase) == 0)
+                {
+                    kind = ItemSpecModifierKind.RootDir;
+                    return true;
+                }
+
+                break;
+
+            case 8:
+                // FullPath, Filename, Identity
+                switch (name[startIndex])
+                {
+                    case 'F' or 'f':
+                        switch (name[startIndex + 1])
+                        {
+                            case 'U' or 'u':
+                                if (string.Compare(name, startIndex, FullPath, 0, length, StringComparison.OrdinalIgnoreCase) == 0)
+                                {
+                                    kind = ItemSpecModifierKind.FullPath;
+                                    return true;
+                                }
+
+                                break;
+
+                            case 'I' or 'i':
+                                if (string.Compare(name, startIndex, Filename, 0, length, StringComparison.OrdinalIgnoreCase) == 0)
+                                {
+                                    kind = ItemSpecModifierKind.Filename;
+                                    return true;
+                                }
+
+                                break;
+                        }
+
+                        break;
+
+                    case 'I' or 'i':
+                        if (string.Compare(name, startIndex, Identity, 0, length, StringComparison.OrdinalIgnoreCase) == 0)
+                        {
+                            kind = ItemSpecModifierKind.Identity;
+                            return true;
+                        }
+
+                        break;
+                }
+
+                break;
+
+            case 9:
+                // Extension, Directory
+                switch (name[startIndex])
+                {
+                    case 'E' or 'e':
+                        if (string.Compare(name, startIndex, Extension, 0, length, StringComparison.OrdinalIgnoreCase) == 0)
+                        {
+                            kind = ItemSpecModifierKind.Extension;
+                            return true;
+                        }
+
+                        break;
+
+                    case 'D' or 'd':
+                        if (string.Compare(name, startIndex, Directory, 0, length, StringComparison.OrdinalIgnoreCase) == 0)
+                        {
+                            kind = ItemSpecModifierKind.Directory;
+                            return true;
+                        }
+
+                        break;
+                }
+
+                break;
+
+            case 11:
+                // RelativeDir, CreatedTime
+                switch (name[startIndex])
+                {
+                    case 'R' or 'r':
+                        if (string.Compare(name, startIndex, RelativeDir, 0, length, StringComparison.OrdinalIgnoreCase) == 0)
+                        {
+                            kind = ItemSpecModifierKind.RelativeDir;
+                            return true;
+                        }
+
+                        break;
+
+                    case 'C' or 'c':
+                        if (string.Compare(name, startIndex, CreatedTime, 0, length, StringComparison.OrdinalIgnoreCase) == 0)
+                        {
+                            kind = ItemSpecModifierKind.CreatedTime;
+                            return true;
+                        }
+
+                        break;
+                }
+
+                break;
+
+            case 12:
+                // RecursiveDir, ModifiedTime, AccessedTime
+                switch (name[startIndex])
+                {
+                    case 'R' or 'r':
+                        if (string.Compare(name, startIndex, RecursiveDir, 0, length, StringComparison.OrdinalIgnoreCase) == 0)
+                        {
+                            kind = ItemSpecModifierKind.RecursiveDir;
+                            return true;
+                        }
+
+                        break;
+
+                    case 'M' or 'm':
+                        if (string.Compare(name, startIndex, ModifiedTime, 0, length, StringComparison.OrdinalIgnoreCase) == 0)
+                        {
+                            kind = ItemSpecModifierKind.ModifiedTime;
+                            return true;
+                        }
+
+                        break;
+
+                    case 'A' or 'a':
+                        if (string.Compare(name, startIndex, AccessedTime, 0, length, StringComparison.OrdinalIgnoreCase) == 0)
+                        {
+                            kind = ItemSpecModifierKind.AccessedTime;
+                            return true;
+                        }
+
+                        break;
+                }
+
+                break;
+
+            case 19:
+                // DefiningProjectName
+                if (string.Compare(name, startIndex, DefiningProjectName, 0, length, StringComparison.OrdinalIgnoreCase) == 0)
+                {
+                    kind = ItemSpecModifierKind.DefiningProjectName;
+                    return true;
+                }
+
+                break;
+
+            case 23:
+                // DefiningProjectFullPath
+                if (string.Compare(name, startIndex, DefiningProjectFullPath, 0, length, StringComparison.OrdinalIgnoreCase) == 0)
+                {
+                    kind = ItemSpecModifierKind.DefiningProjectFullPath;
+                    return true;
+                }
+
+                break;
+
+            case 24:
+                // DefiningProjectDirectory, DefiningProjectExtension
+                switch (name[startIndex + 15])
+                {
+                    case 'D' or 'd':
+                        if (string.Compare(name, startIndex, DefiningProjectDirectory, 0, length, StringComparison.OrdinalIgnoreCase) == 0)
+                        {
+                            kind = ItemSpecModifierKind.DefiningProjectDirectory;
+                            return true;
+                        }
+
+                        break;
+
+                    case 'E' or 'e':
+                        if (string.Compare(name, startIndex, DefiningProjectExtension, 0, length, StringComparison.OrdinalIgnoreCase) == 0)
+                        {
+                            kind = ItemSpecModifierKind.DefiningProjectExtension;
+                            return true;
+                        }
+
+                        break;
+                }
+
+                break;
+        }
+
+        kind = default;
+        return false;
+
+        static void ValidateRange(string name, int startIndex, int length)
+        {
+            Assumed.PositiveOrZero(startIndex);
+            Assumed.LessThanOrEqual(startIndex, name.Length);
+            Assumed.PositiveOrZero(length);
+            Assumed.LessThanOrEqual(length, name.Length - startIndex);
+        }
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryGetDerivableModifierKind(string name, out ItemSpecModifierKind result)
     {
@@ -319,6 +541,20 @@ internal static class ItemSpecModifiers
     public static bool IsItemSpecModifier([NotNullWhen(true)] string? name)
         => name is not null
         && TryGetModifierKind(name, out _);
+
+    /// <summary>
+    ///  Indicates whether a string range is a reserved item-spec modifier without allocating a substring.
+    /// </summary>
+    /// <param name="name">The string containing the modifier name, or <see langword="null"/>.</param>
+    /// <param name="startIndex">The zero-based start of the modifier name.</param>
+    /// <param name="length">The number of characters in the modifier name.</param>
+    /// <returns>
+    ///  <see langword="true"/> if the range is a reserved item-spec modifier; otherwise, <see langword="false"/>.
+    /// </returns>
+    /// <exception cref="InternalErrorException">The range is outside a non-<see langword="null"/> <paramref name="name"/>.</exception>
+    public static bool IsItemSpecModifier([NotNullWhen(true)] string? name, int startIndex, int length)
+        => name is not null
+        && TryGetModifierKind(name, startIndex, length, out _);
 
     /// <summary>
     /// Indicates if the given name is reserved for a derivable item-spec modifier.
