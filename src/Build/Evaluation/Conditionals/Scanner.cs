@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Shared;
 
@@ -137,15 +138,15 @@ internal sealed class Scanner
     /// <param name="options">The permitted reference forms. Must include <see cref="ParserOptions.AllowProperties"/>.</param>
     public Scanner(string text, ParserOptions options)
     {
-        // We currently have no support (and no scenarios) for disallowing property references
-        // in Conditions.
-        Assumed.True((options & ParserOptions.AllowProperties) != 0, "Properties should always be allowed.");
+        _options = options;
+
+        // We currently have no support (and no scenarios) for disallowing property references in conditions.
+        Assumed.True(AllowsProperties, "Properties should always be allowed.");
 
         _text = text;
         _position = 0;
         _tokenPosition = -1;
         _errorPosition = -1; // invalid
-        _options = options;
     }
 
     /// <summary>
@@ -294,131 +295,130 @@ internal sealed class Scanner
         switch (_text[_position])
         {
             case ',':
-                _current = Token.Comma;
                 _position++;
-                break;
+                _current = Token.Comma;
+                return true;
 
             case '(':
-                _current = Token.LeftParenthesis;
                 _position++;
-                break;
+                _current = Token.LeftParenthesis;
+                return true;
 
             case ')':
-                _current = Token.RightParenthesis;
                 _position++;
-                break;
+                _current = Token.RightParenthesis;
+                return true;
 
             case '$':
-                if (!TryScanProperty())
+                if (!TryScanProperty(out Token? propertyToken))
                 {
                     return false;
                 }
 
-                break;
+                _current = propertyToken;
+                return true;
 
             case '%':
-                if (!TryScanItemMetadata())
+                if (!TryScanItemMetadata(out Token? itemMetadataToken))
                 {
                     return false;
                 }
 
-                break;
+                _current = itemMetadataToken;
+                return true;
 
             case '@':
-                if (!TryScanItemList())
+                if (!TryScanItemList(out Token? itemListToken))
                 {
                     return false;
                 }
 
-                break;
+                _current = itemListToken;
+                return true;
 
             case '!': // negation and not-equal
                 _position++;
 
                 if (At('='))
                 {
-                    _current = Token.NotEqualTo;
                     _position++;
+                    _current = Token.NotEqualTo;
                 }
                 else
                 {
                     _current = Token.Not;
                 }
 
-                break;
+                return true;
 
             case '>': // greater than and greater than or equal
                 _position++;
 
                 if (At('='))
                 {
-                    _current = Token.GreaterThanOrEqualTo;
                     _position++;
+                    _current = Token.GreaterThanOrEqualTo;
                 }
                 else
                 {
                     _current = Token.GreaterThan;
                 }
 
-                break;
+                return true;
 
             case '<': // less than and less than or equal
                 _position++;
 
                 if (At('='))
                 {
-                    _current = Token.LessThanOrEqualTo;
                     _position++;
+                    _current = Token.LessThanOrEqualTo;
                 }
                 else
                 {
                     _current = Token.LessThan;
                 }
 
-                break;
+                return true;
 
             case '=':
                 _position++;
 
-                if (At('='))
+                if (!At('='))
                 {
-                    _current = Token.EqualTo;
-                    _position++;
-                }
-                else
-                {
-                    string unexpectedlyFound = !IsAtEnd
-                        ? _text[_position].ToString()
-                        : EndOfInput;
-
-                    SetError("IllFormedEqualsInCondition", position: _position + 1, formatArg: unexpectedlyFound);
+                    SetError(
+                        "IllFormedEqualsInCondition",
+                        position: _position + 1,
+                        formatArg: !IsAtEnd ? _text[_position].ToString() : EndOfInput);
 
                     return false;
                 }
 
-                break;
+                _position++;
+                _current = Token.EqualTo;
+                return true;
 
             case '\'':
-                if (!TryScanQuotedString())
+                if (!TryScanQuotedString(out Token? quotedStringToken))
                 {
                     return false;
                 }
 
-                break;
+                _current = quotedStringToken;
+                return true;
 
             case char ch:
                 // Simple strings, function calls, decimal numbers, hex numbers
-                if ((CharacterUtilities.IsNumberStart(ch) && TryScanNumber()) ||
-                    (CharacterUtilities.IsSimpleStringStart(ch) && TryScanSimpleString()))
+                if ((CharacterUtilities.IsNumberStart(ch) && TryScanNumber(out Token? token)) ||
+                    (CharacterUtilities.IsSimpleStringStart(ch) && TryScanSimpleString(out token)))
                 {
-                    break;
+                    _current = token;
+                    return true;
                 }
 
                 SetError("UnexpectedCharacterInCondition", position: _position + 1, formatArg: ch.ToString());
                 return false;
         }
-
-        return true;
     }
 
     /// <summary>
@@ -509,25 +509,28 @@ internal sealed class Scanner
     /// <summary>
     ///  Scans an unquoted <c>$(...)</c> property-reference token.
     /// </summary>
+    /// <param name="token">The scanned token, or <see langword="null"/> if scanning fails.</param>
     /// <returns>
-    ///  <see langword="true"/> if the token was scanned; otherwise, <see langword="false"/> after
-    ///  recording a syntax error.
+    ///  <see langword="true"/> if the token was scanned; otherwise, <see langword="false"/> with
+    ///  the scanning position unchanged and a syntax error recorded.
     /// </returns>
-    private bool TryScanProperty()
+    private bool TryScanProperty([NotNullWhen(true)] out Token? token)
     {
+        Debug.Assert(At('$'), "Expected '$' character");
+
         int start = _position;
         _position++;
 
         if (!IsAtEnd && !At('('))
         {
             SetError("IllFormedPropertyOpenParenthesisInCondition", position: start + 1, formatArg: _text[_position].ToString());
-            return false;
+            return NoResult(start, out token);
         }
 
         if (!TryScanReferenceBody(_position, out int resultIndex))
         {
             SetError("IllFormedPropertySpaceInCondition", position: resultIndex, formatArg: _text[resultIndex].ToString());
-            return false;
+            return NoResult(start, out token);
         }
 
         _position = resultIndex;
@@ -535,47 +538,47 @@ internal sealed class Scanner
         if (IsAtEnd)
         {
             SetError("IllFormedPropertyCloseParenthesisInCondition", position: start + 1, formatArg: EndOfInput);
-            return false;
+            return NoResult(start, out token);
         }
 
-        // Maybe we need to generate an error for invalid characters in property name?
-        // For now, just wait and let the property evaluation handle the error case.
+        // Leave additional property-name validation to evaluation. Rejecting more
+        // characters here would break existing conditions, including short-circuited expressions.
         _position++;
-        _current = Token.Property(_text, start, _position - start);
-
+        token = Token.Property(_text, start, _position - start);
         return true;
     }
 
     /// <summary>
     ///  Scans an unquoted <c>%(...)</c> metadata token and checks whether it is permitted.
     /// </summary>
+    /// <param name="token">The scanned token, or <see langword="null"/> if scanning fails.</param>
     /// <returns>
     ///  <see langword="true"/> if the token was scanned and permitted; otherwise, <see langword="false"/>
-    ///  after recording an error.
+    ///  with the scanning position unchanged and an error recorded.
     /// </returns>
     /// <remarks>
     ///  Malformed references use the generic unexpected-character diagnostic for compatibility.
     /// </remarks>
-    private bool TryScanItemMetadata()
+    private bool TryScanItemMetadata([NotNullWhen(true)] out Token? token)
     {
+        Debug.Assert(At('%'), "Expected '%' character");
+
         int start = _position;
         _position++;
 
-        // Property scanning uses the correct error resources for parsing properties
-        // such as $(propertyname). At this stage in the Whidbey
-        // cycle, we're not allowed to add new string resources, so I can't add a new
-        // resource specific to item metadata, so here, we use
-        // the generic "UnexpectedCharacter".
+        // UNDONE: Malformed item metadata should have dedicated error messages. Continue using
+        // UnexpectedCharacterInCondition because introducing metadata-specific errors would
+        // break compatibility.
         if (!IsAtEnd && !At('('))
         {
             SetError("UnexpectedCharacterInCondition", position: start + 1, formatArg: _text[_position].ToString());
-            return false;
+            return NoResult(start, out token);
         }
 
         if (!TryScanReferenceBody(_position, out int resultIndex))
         {
             SetError("UnexpectedCharacterInCondition", position: resultIndex, formatArg: _text[resultIndex].ToString());
-            return false;
+            return NoResult(start, out token);
         }
 
         _position = resultIndex;
@@ -583,20 +586,20 @@ internal sealed class Scanner
         if (IsAtEnd)
         {
             SetError("UnexpectedCharacterInCondition", position: start + 1, formatArg: EndOfInput);
-            return false;
+            return NoResult(start, out token);
         }
 
-        // Maybe we need to generate an error for invalid characters in metadata name?
-        // For now, just wait and let the metadata evaluation handle the error case.
+        // Leave additional metadata-name validation to evaluation. Rejecting more
+        // characters here would break existing conditions, including short-circuited expressions.
         _position++;
 
         int length = _position - start;
         if (!CheckForUnexpectedMetadata(start, length))
         {
-            return false;
+            return NoResult(start, out token);
         }
 
-        _current = Token.ItemMetadata(_text, start, length);
+        token = Token.ItemMetadata(_text, start, length);
         return true;
     }
 
@@ -611,7 +614,7 @@ internal sealed class Scanner
     /// </returns>
     private bool CheckForUnexpectedMetadata(int startIndex, int length)
     {
-        if ((_options & ParserOptions.AllowItemMetadata) == ParserOptions.AllowItemMetadata)
+        if (AllowsAllMetadata)
         {
             return true;
         }
@@ -636,7 +639,7 @@ internal sealed class Scanner
         // one-based start position in a separate diagnostic fix.
         if (ItemSpecModifiers.IsItemSpecModifier(_text, startIndex, length))
         {
-            if ((_options & ParserOptions.AllowBuiltInMetadata) == 0)
+            if (!AllowsBuiltInMetadata)
             {
                 SetError("BuiltInMetadataNotAllowedInThisConditional", _position, formatArg: _text.Substring(startIndex, length));
                 return false;
@@ -644,7 +647,7 @@ internal sealed class Scanner
         }
         else
         {
-            if ((_options & ParserOptions.AllowCustomMetadata) == 0)
+            if (!AllowsCustomMetadata)
             {
                 SetError("CustomMetadataNotAllowedInThisConditional", _position, formatArg: _text.Substring(startIndex, length));
                 return false;
@@ -659,10 +662,11 @@ internal sealed class Scanner
     /// </summary>
     /// <returns>
     ///  <see langword="true"/> if a matching closing parenthesis was found; otherwise, <see langword="false"/>
-    ///  after recording a syntax error.
+    ///  with the scanning position unchanged and a syntax error recorded.
     /// </returns>
     /// <remarks>
     ///  Does not assign <see cref="CurrentToken"/> or validate the internal expansion syntax.
+    ///  Item-type and transform validation is left to evaluation.
     /// </remarks>
     private bool TryScanItemListText()
     {
@@ -671,18 +675,16 @@ internal sealed class Scanner
 
         if (!IsAtEnd && !At('('))
         {
-            // @ was not followed by (
-            // Not useful to set unexpectedlyFound here. The message is going to be detailed enough.
             SetError("IllFormedItemListOpenParenthesisInCondition", position: start + 1);
+            _position = start;
             return false;
         }
 
         _position++;
 
-        // Maybe we need to generate an error for invalid characters in itemgroup name?
-        // For now, just let item evaluation handle the error.
-        bool inReplacement = false;
-        int parenToClose = 0;
+        // Leave item-type name validation to evaluation. Rejecting additional characters here
+        // would break existing conditions, including short-circuited expressions.
+        int nestLevel = 0;
 
     Loop:
         while (!IsAtEnd)
@@ -690,20 +692,28 @@ internal sealed class Scanner
             switch (_text[_position])
             {
                 case '\'':
-                    inReplacement = !inReplacement;
+                    int closingQuote = _text.IndexOf('\'', _position + 1);
+                    if (closingQuote < 0)
+                    {
+                        SetError("IllFormedItemListQuoteInCondition", position: start + 1);
+                        _position = start;
+                        return false;
+                    }
+
+                    _position = closingQuote;
                     break;
 
-                case '(' when !inReplacement:
-                    parenToClose++;
+                case '(':
+                    nestLevel++;
                     break;
 
-                case ')' when !inReplacement:
-                    if (parenToClose == 0)
+                case ')':
+                    if (nestLevel == 0)
                     {
                         break Loop;
                     }
 
-                    parenToClose--;
+                    nestLevel--;
                     break;
             }
 
@@ -712,12 +722,9 @@ internal sealed class Scanner
 
         if (IsAtEnd)
         {
-            string resourceName = inReplacement
-                ? "IllFormedItemListQuoteInCondition" // @(... ' was never followed by a closing quote before the closing parenthesis
-                : "IllFormedItemListCloseParenthesisInCondition"; // @( was never followed by a )
-
-            // Not useful to set unexpectedlyFound here. The message is going to be detailed enough.
-            SetError(resourceName, position: start + 1);
+            // Reaching the end means the matching closing parenthesis wasn't found.
+            SetError("IllFormedItemListCloseParenthesisInCondition", position: start + 1);
+            _position = start;
             return false;
         }
 
@@ -728,49 +735,50 @@ internal sealed class Scanner
     /// <summary>
     ///  Scans an unquoted <c>@(...)</c> item-list token and checks whether item lists are permitted.
     /// </summary>
+    /// <param name="token">The scanned token, or <see langword="null"/> if scanning fails.</param>
     /// <returns>
-    ///  <see langword="true"/> if the token was scanned; otherwise, <see langword="false"/> after
-    ///  recording a syntax or item-list restriction error.
+    ///  <see langword="true"/> if the token was scanned; otherwise, <see langword="false"/> with
+    ///  the scanning position unchanged and a syntax or item-list restriction error recorded.
     /// </returns>
-    private bool TryScanItemList()
+    private bool TryScanItemList([NotNullWhen(true)] out Token? token)
     {
+        Debug.Assert(At('@'), "Expected '@' character");
+
         int start = _position;
 
-        // If the caller specified that he DOESN'T want to allow item lists ...
-        if ((_options & ParserOptions.AllowItemLists) == 0)
+        if (!AllowsItemLists && Next('('))
         {
-            if (Next('('))
-            {
-                SetError("ItemListNotAllowedInThisConditional", position: start + 1);
-                return false;
-            }
+            SetError("ItemListNotAllowedInThisConditional", position: start + 1);
+            return NoResult(start, out token);
         }
 
         if (!TryScanItemListText())
         {
-            return false;
+            return NoResult(start, out token);
         }
 
-        _current = Token.ItemList(_text, start, _position - start);
+        token = Token.ItemList(_text, start, _position - start);
         return true;
     }
 
     /// <summary>
     ///  Scans a single-quoted string, recording whether its contents may require expansion.
     /// </summary>
+    /// <param name="token">The scanned token, or <see langword="null"/> if scanning fails.</param>
     /// <returns>
-    ///  <see langword="true"/> if the token was scanned; otherwise, <see langword="false"/> after
-    ///  recording a syntax or reference-restriction error.
+    ///  <see langword="true"/> if the token was scanned; otherwise, <see langword="false"/> with
+    ///  the scanning position unchanged and a syntax or reference-restriction error recorded.
     /// </returns>
     /// <remarks>
     ///  Embedded item lists are scanned to skip their internal quotes. Property and metadata
     ///  references are not structurally validated here. For compatibility, a malformed embedded
     ///  item list's error is replaced by the unterminated outer-string diagnostic.
     /// </remarks>
-    private bool TryScanQuotedString()
+    private bool TryScanQuotedString([NotNullWhen(true)] out Token? token)
     {
-        _position++;
         int start = _position;
+        _position++;
+        int contentStart = _position;
         bool expandable = false;
 
     Loop:
@@ -788,7 +796,7 @@ internal sealed class Scanner
                     // that is only allowed in certain contexts.
                     expandable = true;
 
-                    if (Next('('))
+                    if (!AllowsAllMetadata && Next('('))
                     {
                         int nameStart = _position + 2;
                         int nameLength = 0;
@@ -807,7 +815,7 @@ internal sealed class Scanner
 
                         if (!CheckForUnexpectedMetadata(nameStart, nameLength))
                         {
-                            return false;
+                            return NoResult(start, out token);
                         }
                     }
 
@@ -816,18 +824,24 @@ internal sealed class Scanner
                 case '@' when Next('('):
                     expandable = true;
 
-                    // If the caller specified that he DOESN'T want to allow item lists ...
-                    if ((_options & ParserOptions.AllowItemLists) == 0)
+                    if (!AllowsItemLists)
                     {
-                        SetError("ItemListNotAllowedInThisConditional", position: start + 1);
-                        return false;
+                        // UNDONE: Using the start of the string contents rather than the current '@' position
+                        // is likely a bug. Preserve the existing diagnostic position for compatibility.
+                        SetError("ItemListNotAllowedInThisConditional", position: contentStart + 1);
+                        return NoResult(start, out token);
                     }
 
-                    // Item lists have to be parsed because of the replacement syntax e.g. @(Foo,'_').
-                    // I have to know how to parse those so I can skip over the tic marks.  I don't
-                    // have to do that with other things like propertygroups, hence itemlists are
-                    // treated specially.
-                    _ = TryScanItemListText();
+                    // Scan item lists to skip quoted transform and separator text without
+                    // mistaking their quotes for the end of the enclosing string.
+                    if (!TryScanItemListText())
+                    {
+                        // UNDONE: Overwriting the item-list error, unlike metadata errors, is likely a bug.
+                        // Preserve the existing outer-string diagnostic for compatibility.
+                        SetError("IllFormedQuotedStringInCondition", position: contentStart);
+                        return NoResult(start, out token);
+                    }
+
                     continue;
 
                 case '$' when Next('('):
@@ -840,15 +854,12 @@ internal sealed class Scanner
 
         if (IsAtEnd)
         {
-            // Quoted string wasn't closed
-            // The message is going to say "expected after position n" so don't add 1 here.
-            SetError("IllFormedQuotedStringInCondition", position: start);
-
-            // Not useful to set unexpectedlyFound here. By definition it got to the end of the string.
-            return false;
+            // The diagnostic expects the opening quote's one-based position.
+            SetError("IllFormedQuotedStringInCondition", position: contentStart);
+            return NoResult(start, out token);
         }
 
-        _current = Token.String(_text, start, _position - start, expandable);
+        token = Token.String(_text, contentStart, _position - contentStart, expandable);
         _position++;
         return true;
     }
@@ -856,13 +867,14 @@ internal sealed class Scanner
     /// <summary>
     ///  Scans a simple string and classifies it as a string, logical operator, or function name.
     /// </summary>
+    /// <param name="token">The scanned token.</param>
     /// <returns>
     ///  Always <see langword="true"/>.
     /// </returns>
     /// <remarks>
     ///  The current character must be accepted by <see cref="CharacterUtilities.IsSimpleStringStart(char)"/>.
     /// </remarks>
-    private bool TryScanSimpleString()
+    private bool TryScanSimpleString([NotNullWhen(true)] out Token? token)
     {
         Debug.Assert(CharacterUtilities.IsSimpleStringStart(_text[_position]), "Expected legal character to start identifier.");
 
@@ -880,7 +892,7 @@ internal sealed class Scanner
             _text[start + 1] is 'n' or 'N' &&
             _text[start + 2] is 'd' or 'D')
         {
-            _current = Token.And;
+            token = Token.And;
             return true;
         }
 
@@ -888,7 +900,7 @@ internal sealed class Scanner
             _text[start] is 'o' or 'O' &&
             _text[start + 1] is 'r' or 'R')
         {
-            _current = Token.Or;
+            token = Token.Or;
             return true;
         }
 
@@ -896,7 +908,7 @@ internal sealed class Scanner
 
         SkipWhiteSpace();
 
-        _current = At('(')
+        token = At('(')
             ? Token.FunctionName(_text, start, end - start)
             : Token.String(_text, start, end - start);
 
@@ -906,13 +918,14 @@ internal sealed class Scanner
     /// <summary>
     ///  Scans a number token.
     /// </summary>
+    /// <param name="token">The scanned token.</param>
     /// <returns>
     ///  Always <see langword="true"/>.
     /// </returns>
     /// <remarks>
     ///  The current character must be accepted by <see cref="CharacterUtilities.IsNumberStart(char)"/>.
     /// </remarks>
-    private bool TryScanNumber()
+    private bool TryScanNumber([NotNullWhen(true)] out Token? token)
     {
         Debug.Assert(CharacterUtilities.IsNumberStart(_text[_position]), "Expected legal character to start number.");
 
@@ -943,8 +956,24 @@ internal sealed class Scanner
 
         // Do we need to error on malformed input like 0.00.00)? or will the conversion handle it?
         // For now, let the conversion generate the error.
-        _current = Token.Number(_text, start, _position - start);
+        token = Token.Number(_text, start, _position - start);
         return true;
+    }
+
+    /// <summary>
+    ///  Restores the scanning position and returns a failed token-scanning result.
+    /// </summary>
+    /// <param name="position">The scanning position to restore.</param>
+    /// <param name="token">Always <see langword="null"/>.</param>
+    /// <returns>
+    ///  Always <see langword="false"/>.
+    /// </returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool NoResult(int position, [NotNullWhen(true)] out Token? token)
+    {
+        _position = position;
+        token = null;
+        return false;
     }
 
     /// <summary>
@@ -979,6 +1008,31 @@ internal sealed class Scanner
             _position++;
         }
     }
+
+    /// <summary>
+    ///  Gets whether property references are permitted.
+    /// </summary>
+    private bool AllowsProperties => (_options & ParserOptions.AllowProperties) != 0;
+
+    /// <summary>
+    ///  Gets whether item-list expressions are permitted.
+    /// </summary>
+    private bool AllowsItemLists => (_options & ParserOptions.AllowItemLists) != 0;
+
+    /// <summary>
+    ///  Gets whether built-in item metadata references are permitted.
+    /// </summary>
+    private bool AllowsBuiltInMetadata => (_options & ParserOptions.AllowBuiltInMetadata) != 0;
+
+    /// <summary>
+    ///  Gets whether custom item metadata references are permitted.
+    /// </summary>
+    private bool AllowsCustomMetadata => (_options & ParserOptions.AllowCustomMetadata) != 0;
+
+    /// <summary>
+    ///  Gets whether both built-in and custom item metadata references are permitted.
+    /// </summary>
+    private bool AllowsAllMetadata => (_options & ParserOptions.AllowItemMetadata) == ParserOptions.AllowItemMetadata;
 
     /// <summary>
     ///  Gets whether the scanning position is at or beyond the end of the condition text.
