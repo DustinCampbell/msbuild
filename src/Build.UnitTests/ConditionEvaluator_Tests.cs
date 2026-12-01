@@ -83,6 +83,85 @@ public class ConditionEvaluator_Tests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void UncachedParseReportsWarningsOnSuccess()
+    {
+        const string condition = "true or false and true";
+        int warnings = 0;
+        MockLoggingService loggingService = new(message =>
+        {
+            if (message == "ConditionMaybeEvaluatedIncorrectly")
+            {
+                warnings++;
+            }
+
+            _output.WriteLine(message);
+        });
+        EvaluationLoggingContext loggingContext = new(
+            loggingService, BuildEventContext.Invalid, MockElementLocation.Instance.File);
+        Parser parser = new();
+
+        _ = parser.Parse(condition, ParserOptions.AllowAll, MockElementLocation.Instance, loggingContext);
+        parser.LogWarnings(condition, loggingContext);
+
+        warnings.ShouldBe(1);
+    }
+
+    [Fact]
+    public void UncachedParseReportsRecordedWarningsBeforeError()
+    {
+        const string condition = "true or false and true false";
+        int warnings = 0;
+        MockLoggingService loggingService = new(message =>
+        {
+            if (message == "ConditionMaybeEvaluatedIncorrectly")
+            {
+                warnings++;
+            }
+
+            _output.WriteLine(message);
+        });
+        EvaluationLoggingContext loggingContext = new(
+            loggingService, BuildEventContext.Invalid, MockElementLocation.Instance.File);
+        Parser parser = new();
+
+        InvalidProjectFileException exception = Should.Throw<InvalidProjectFileException>(() =>
+            parser.Parse(condition, ParserOptions.AllowAll, MockElementLocation.Instance, loggingContext));
+
+        warnings.ShouldBe(1);
+        exception.ErrorCode.ShouldBe("MSB4092");
+        exception.BaseMessage.ShouldBe(ResourceUtilities.FormatResourceStringStripCodeAndKeyword(
+            out _, out _, "UnexpectedTokenInCondition", condition, "false", 24));
+    }
+
+    [Fact]
+    public void FailedConditionParsesAreNotCached()
+    {
+        const string condition = "true or false and true false";
+        CachedCondition cached = new();
+        int warnings = 0;
+        MockLoggingService loggingService = new(message =>
+        {
+            if (message == "ConditionMaybeEvaluatedIncorrectly")
+            {
+                warnings++;
+            }
+
+            _output.WriteLine(message);
+        });
+        EvaluationLoggingContext loggingContext = new(
+            loggingService, BuildEventContext.Invalid, MockElementLocation.Instance.File);
+
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            InvalidProjectFileException exception = Should.Throw<InvalidProjectFileException>(() =>
+                cached.GetOrParse(condition, ParserOptions.AllowAll, MockElementLocation.Instance, loggingContext));
+            exception.ErrorCode.ShouldBe("MSB4092");
+        }
+
+        warnings.ShouldBe(2);
+    }
+
+    [Fact]
     public async Task SameConditionEvaluatesConcurrentlyWithoutRepeatingParserWarnings()
     {
         using TestEnvironment env = TestEnvironment.Create(_output);

@@ -3,6 +3,7 @@
 
 using System;
 using Microsoft.Build.Evaluation;
+using Microsoft.Build.Shared;
 using Shouldly;
 using Xunit;
 using TokenType = Microsoft.Build.Evaluation.Token.TokenType;
@@ -19,6 +20,8 @@ public class ScannerTest
     [InlineData(" $", 2)]
     [InlineData(" $(foo", 2)]
     [InlineData(" $(", 2)]
+    [InlineData("$( x )", 4)]
+    [InlineData("$(A$( x ))", 7)]
     [InlineData("'%24%28x' == '%24(x''", 21)]
     public void ReportsErrorPosition(string expression, int expectedPosition)
         => AssertErrorPosition(expression, ParserOptions.AllowAll, expectedPosition);
@@ -28,6 +31,23 @@ public class ScannerTest
     [InlineData(" '@(foo)'", 3)]
     public void ReportsPositionOfDisallowedItemLists(string expression, int expectedPosition)
         => AssertErrorPosition(expression, ParserOptions.AllowProperties, expectedPosition);
+
+    [Theory]
+    [InlineData("true false", new[] { 1, 6, 11 })]
+    [InlineData("  true == false  ", new[] { 3, 8, 11, 18 })]
+    public void ReportsTokenPositions(string expression, int[] expectedPositions)
+    {
+        Scanner scanner = new(expression, ParserOptions.AllowAll);
+        foreach (int expectedPosition in expectedPositions)
+        {
+            scanner.Advance().ShouldBeTrue();
+            scanner.GetErrorPosition().ShouldBe(expectedPosition);
+        }
+
+        scanner.IsNext(TokenType.EndOfInput).ShouldBeTrue();
+        scanner.Advance().ShouldBeTrue();
+        scanner.GetErrorPosition().ShouldBe(expectedPositions[^1]);
+    }
 
     [Fact]
     public void ScansNumericTokenWithMultipleDots()
@@ -46,9 +66,11 @@ public class ScannerTest
         Scanner scanner = ScanToError("a=b", ParserOptions.AllowProperties);
         scanner.GetErrorResource().ShouldBe("IllFormedEqualsInCondition");
         scanner.UnexpectedlyFound.ShouldBe("b");
+        scanner.GetErrorPosition().ShouldBe(3);
     }
 
     [Theory]
+    [InlineData("$", "IllFormedPropertyCloseParenthesisInCondition")]
     [InlineData("$(", "IllFormedPropertyCloseParenthesisInCondition")]
     [InlineData("$x", "IllFormedPropertyOpenParenthesisInCondition")]
     [InlineData("$(x )", "IllFormedPropertySpaceInCondition")]
@@ -75,9 +97,25 @@ public class ScannerTest
     }
 
     [Theory]
+    [InlineData("%x", 1, "x")]
+    [InlineData("%(x )", 3, " ")]
+    [InlineData("%(x", 1, null)]
+    public void ReportsMalformedMetadata(string expression, int expectedPosition, string? expectedFormatArg)
+    {
+        Scanner scanner = new(expression, ParserOptions.AllowAll);
+        scanner.Advance().ShouldBeFalse();
+        scanner._errorState.ShouldBeTrue();
+        scanner.GetErrorResource().ShouldBe("UnexpectedCharacterInCondition");
+        scanner.GetErrorPosition().ShouldBe(expectedPosition);
+        scanner.UnexpectedlyFound.ShouldBe(expectedFormatArg ?? ResourceUtilities.GetResourceString("EndOfInputTokenName"));
+    }
+
+    [Theory]
+    [InlineData("@", "IllFormedItemListCloseParenthesisInCondition")]
     [InlineData("@(", "IllFormedItemListCloseParenthesisInCondition")]
     [InlineData("@x", "IllFormedItemListOpenParenthesisInCondition")]
     [InlineData("@(x", "IllFormedItemListCloseParenthesisInCondition")]
+    [InlineData("@(x,'", "IllFormedItemListQuoteInCondition")]
     [InlineData("@(x->'%(y)", "IllFormedItemListQuoteInCondition")]
     [InlineData("@(x->'%(y)', 'x", "IllFormedItemListQuoteInCondition")]
     [InlineData("@(x->'%(y)', 'x'", "IllFormedItemListCloseParenthesisInCondition")]
@@ -85,6 +123,7 @@ public class ScannerTest
     {
         Scanner scanner = ScanToError(expression);
         scanner.GetErrorResource().ShouldBe(expectedResource);
+        scanner.GetErrorPosition().ShouldBe(1);
         scanner.UnexpectedlyFound.ShouldBeNull();
     }
 
@@ -100,6 +139,20 @@ public class ScannerTest
     }
 
     [Theory]
+    [InlineData("'@(foo", 1)]
+    [InlineData("'@(foo'", 1)]
+    [InlineData("'@(x,'", 1)]
+    [InlineData("true and 'prefix @(foo", 10)]
+    [InlineData("true and 'prefix @(foo->'text", 10)]
+    public void ReportsQuotedStringErrorForMalformedEmbeddedItemList(string expression, int expectedPosition)
+    {
+        Scanner scanner = ScanToError(expression);
+        scanner.GetErrorResource().ShouldBe("IllFormedQuotedStringInCondition");
+        scanner.GetErrorPosition().ShouldBe(expectedPosition);
+        scanner.UnexpectedlyFound.ShouldBeNull();
+    }
+
+    [Theory]
     [InlineData("1234")]
     [InlineData("-1234")]
     [InlineData("+1234")]
@@ -109,11 +162,39 @@ public class ScannerTest
     [InlineData("0x1234")]
     [InlineData("0X1234abcd")]
     [InlineData("0x1234ABCD")]
+    [InlineData("1..2")]
+    [InlineData("..")]
+    [InlineData("-..1")]
+    [InlineData("+")]
+    [InlineData("-")]
+    [InlineData(".")]
+    [InlineData("+.")]
+    [InlineData("-.")]
+    [InlineData("\u0661.\u0662")]
     public void ScansNumericTokens(string expression)
     {
         Scanner scanner = new(expression, ParserOptions.AllowAll);
         AssertNextToken(scanner, TokenType.Numeric);
         scanner.IsNextString().ShouldBe(expression);
+        AssertNextToken(scanner, TokenType.EndOfInput);
+    }
+
+    [Theory]
+    [InlineData("0x", "0", (int)TokenType.String, "x")]
+    [InlineData("0x ", "0x", (int)TokenType.EndOfInput, null)]
+    [InlineData("0xG", "0x", (int)TokenType.String, "G")]
+    [InlineData("0XG", "0X", (int)TokenType.String, "G")]
+    [InlineData("0x.", "0x", (int)TokenType.Numeric, ".")]
+    [InlineData("-0xF", "-0", (int)TokenType.String, "xF")]
+    [InlineData("+0xF", "+0", (int)TokenType.String, "xF")]
+    public void ScansMalformedNumericTokenBoundaries(string expression, string expectedNumber, int nextType, string? expectedNextText)
+    {
+        Scanner scanner = new(expression, ParserOptions.AllowAll);
+        AssertNextToken(scanner, TokenType.Numeric);
+        scanner.IsNextString().ShouldBe(expectedNumber);
+        AssertNextToken(scanner, (TokenType)nextType);
+        scanner.IsNextString().ShouldBe(expectedNextText);
+        AssertNextToken(scanner, TokenType.EndOfInput);
     }
 
     [Theory]
@@ -140,19 +221,42 @@ public class ScannerTest
     [InlineData("or", (int)TokenType.Or, "or")]
     [InlineData("AnD", (int)TokenType.And, "and")]
     [InlineData("Or", (int)TokenType.Or, "or")]
+    [InlineData("AND", (int)TokenType.And, "and")]
+    [InlineData("ANd", (int)TokenType.And, "and")]
+    [InlineData("And", (int)TokenType.And, "and")]
+    [InlineData("aND", (int)TokenType.And, "and")]
+    [InlineData("aNd", (int)TokenType.And, "and")]
+    [InlineData("anD", (int)TokenType.And, "and")]
+    [InlineData("OR", (int)TokenType.Or, "or")]
+    [InlineData("oR", (int)TokenType.Or, "or")]
+    [InlineData("a", (int)TokenType.String, "a")]
+    [InlineData("o", (int)TokenType.String, "o")]
+    [InlineData("an", (int)TokenType.String, "an")]
+    [InlineData("any", (int)TokenType.String, "any")]
+    [InlineData("on", (int)TokenType.String, "on")]
+    [InlineData("android", (int)TokenType.String, "android")]
+    [InlineData("orange", (int)TokenType.String, "orange")]
+    [InlineData("and1", (int)TokenType.String, "and1")]
+    [InlineData("or2", (int)TokenType.String, "or2")]
     [InlineData("'String with a $(Property) inside'", (int)TokenType.String, "String with a $(Property) inside")]
+    [InlineData("%(name)", (int)TokenType.ItemMetadata, "%(name)")]
     [InlineData("@(list, ' ')", (int)TokenType.ItemList, "@(list, ' ')")]
     [InlineData("@(files->'%(Filename)')", (int)TokenType.ItemList, "@(files->'%(Filename)')")]
+    [InlineData("@(files->'')", (int)TokenType.ItemList, "@(files->'')")]
+    [InlineData("@(files->'text)))(((')", (int)TokenType.ItemList, "@(files->'text)))(((')")]
+    [InlineData("@(files->'first''second')", (int)TokenType.ItemList, "@(files->'first''second')")]
     public void ScansTokenValues(string expression, int expectedType, string expectedValue)
     {
         Scanner scanner = new(expression, ParserOptions.AllowAll);
         AssertNextToken(scanner, (TokenType)expectedType);
         scanner.IsNextString().ShouldBe(expectedValue);
+        AssertNextToken(scanner, TokenType.EndOfInput);
     }
 
     [Theory]
     [InlineData("@(Foo, ' ')", (int)TokenType.ItemList)]
     [InlineData("'@(Foo, ' ')'", (int)TokenType.String)]
+    [InlineData("'@(files->'text)))(((')'", (int)TokenType.String)]
     [InlineData("'%40(( '", (int)TokenType.String)]
     public void ScansStringEdgeCases(string expression, int expectedType)
         => AssertTokens(expression, (TokenType)expectedType, TokenType.EndOfInput);
@@ -236,13 +340,31 @@ public class ScannerTest
             TokenType.EndOfInput);
 
     [Theory]
-    [InlineData("@(foo)")]
-    [InlineData("'1234 @(foo)'")]
-    public void RejectsItemListsWhenDisallowed(string expression)
+    [InlineData("@(foo)", 1)]
+    [InlineData("'1234 @(foo)'", 2)]
+    [InlineData("'prefix @(foo", 2)]
+    [InlineData("'prefix @(foo->'text", 2)]
+    public void RejectsItemListsWhenDisallowed(string expression, int expectedPosition)
     {
         Scanner scanner = new(expression, ParserOptions.AllowProperties);
         scanner.Advance().ShouldBeFalse();
         scanner.GetErrorResource().ShouldBe("ItemListNotAllowedInThisConditional");
+        scanner.GetErrorPosition().ShouldBe(expectedPosition);
+        scanner.UnexpectedlyFound.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("1 %(Filename)", "BuiltInMetadataNotAllowedInThisConditional", 13, "Filename")]
+    [InlineData("1 %(Custom)", "CustomMetadataNotAllowedInThisConditional", 11, "Custom")]
+    [InlineData("1 'prefix %(Filename)'", "BuiltInMetadataNotAllowedInThisConditional", 10, "Filename")]
+    [InlineData("1 'prefix %(Custom)'", "CustomMetadataNotAllowedInThisConditional", 10, "Custom")]
+    public void PreservesMetadataRestrictionDiagnostics(
+        string expression, string expectedResource, int expectedPosition, string expectedName)
+    {
+        Scanner scanner = ScanToError(expression, ParserOptions.AllowProperties);
+        scanner.GetErrorResource().ShouldBe(expectedResource);
+        scanner.GetErrorPosition().ShouldBe(expectedPosition);
+        scanner.UnexpectedlyFound.ShouldBe(expectedName);
     }
 
     [Fact]

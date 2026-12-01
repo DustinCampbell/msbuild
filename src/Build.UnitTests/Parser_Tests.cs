@@ -5,6 +5,7 @@ using Microsoft.Build.BackEnd.Components.Logging;
 using Microsoft.Build.Evaluation;
 using Microsoft.Build.Exceptions;
 using Microsoft.Build.Framework;
+using Microsoft.Build.Shared;
 using Microsoft.Build.UnitTests.BackEnd;
 using Shouldly;
 using Xunit;
@@ -42,6 +43,28 @@ public class ParserTest
     public void ParsesComplexConditions(string condition)
         => Parse(condition);
 
+    [Fact]
+    public void ParsesOperatorsWithGrammarPrecedence()
+    {
+        OrExpressionNode root = Parse("!a == b or c and d").Root.ShouldBeOfType<OrExpressionNode>();
+        EqualExpressionNode comparison = root.LeftChild.ShouldBeOfType<EqualExpressionNode>();
+
+        _ = comparison.LeftChild.ShouldBeOfType<NotExpressionNode>();
+        _ = root.RightChild.ShouldBeOfType<AndExpressionNode>();
+    }
+
+    [Fact]
+    public void ParsesBooleanChainsLeftAssociatively()
+    {
+        OrExpressionNode orNode = Parse("a or b or c").Root.ShouldBeOfType<OrExpressionNode>();
+        _ = orNode.LeftChild.ShouldBeOfType<OrExpressionNode>();
+        orNode.RightChild.ShouldBeOfType<StringExpressionNode>().GetUnexpandedValue(null).ShouldBe("c");
+
+        AndExpressionNode andNode = Parse("a and b and c").Root.ShouldBeOfType<AndExpressionNode>();
+        _ = andNode.LeftChild.ShouldBeOfType<AndExpressionNode>();
+        andNode.RightChild.ShouldBeOfType<StringExpressionNode>().GetUnexpandedValue(null).ShouldBe("c");
+    }
+
     [Theory]
     [InlineData("!true")]
     [InlineData("!(true)")]
@@ -57,6 +80,9 @@ public class ParserTest
     [InlineData("SimpleFunctionCall( true )")]
     [InlineData("SimpleFunctionCall( $(property) )")]
     [InlineData("SimpleFunctionCall( $(property), 1234, abcd, 'abcd efgh' )")]
+    [InlineData("SimpleFunctionCall(,)")]
+    [InlineData("SimpleFunctionCall(a,)")]
+    [InlineData("SimpleFunctionCall(,a)")]
     public void ParsesFunctionCalls(string condition)
         => Parse(condition);
 
@@ -69,7 +95,8 @@ public class ParserTest
     [InlineData("somefunction(@(foo), 'otherstuff')")]
     public void RejectsItemListsWhenDisallowed(string condition)
         => Should.Throw<InvalidProjectFileException>(()
-                => Parse(condition, ParserOptions.AllowProperties));
+                => Parse(condition, ParserOptions.AllowProperties))
+            .ErrorCode.ShouldBe("MSB4099");
 
     [Fact]
     public void ParsesItemFunctionAsString()
@@ -108,7 +135,8 @@ public class ParserTest
     [InlineData("somefunction(%(foo), 'otherstuff')")]
     public void RejectsMetadataWhenDisallowed(string condition)
         => Should.Throw<InvalidProjectFileException>(() =>
-            Parse(condition, ParserOptions.AllowProperties | ParserOptions.AllowItemLists));
+            Parse(condition, ParserOptions.AllowProperties | ParserOptions.AllowItemLists))
+            .ErrorCode.ShouldBe("MSB4191");
 
     [Theory]
     [InlineData("'a more complex' == 'asdf")]
@@ -120,6 +148,9 @@ public class ParserTest
     [InlineData("true!=false==")]
     [InlineData("true!=false==true")]
     [InlineData("1==(2")]
+    [InlineData("f(a == b)")]
+    [InlineData("f((a))")]
+    [InlineData("f(g(a))")]
     public void RejectsMalformedConditions(string condition)
         => Should.Throw<InvalidProjectFileException>(() =>
             Parse(condition));
@@ -132,11 +163,97 @@ public class ParserTest
     [InlineData(" ", 2)]
     [InlineData(" (", 3)]
     [InlineData(" false or  ", 12)]
+    [InlineData("true false", 6)]
+    [InlineData("(true", 6)]
+    [InlineData("true == )", 9)]
+    [InlineData("f(a", 4)]
     public void ReportsErrorPosition(string expression, int expectedPosition)
     {
         Parser parser = new();
         _ = Should.Throw<InvalidProjectFileException>(() => parser.Parse(expression, ParserOptions.AllowAll, MockElementLocation.Instance));
         parser.errorPosition.ShouldBe(expectedPosition);
+    }
+
+    [Theory]
+    [InlineData("true false", "false", 6)]
+    [InlineData("true == )", ")", 9)]
+    [InlineData("f(a", "", 4)]
+    [InlineData("!", "", 2)]
+    [InlineData("()", ")", 2)]
+    [InlineData("true or", "", 8)]
+    [InlineData("f(a == b)", "==", 5)]
+    public void ReportsUnexpectedTokenDiagnostics(string condition, string unexpectedToken, int expectedPosition)
+        => AssertParseError(
+            condition, "UnexpectedTokenInCondition", expectedPosition, [condition, unexpectedToken, expectedPosition]);
+
+    [Theory]
+    [InlineData("?", 1)]
+    [InlineData("true ? or false and true", 6)]
+    [InlineData("true == ?", 9)]
+    [InlineData("!?", 2)]
+    [InlineData("true or ?", 9)]
+    [InlineData("(true) ?", 8)]
+    [InlineData("f(a) ?", 6)]
+    [InlineData("f(a,?", 5)]
+    public void ReportsScannerDiagnosticsWithoutAddingParserErrors(string condition, int expectedPosition)
+        => AssertParseError(
+            condition, "UnexpectedCharacterInCondition", expectedPosition, [condition, expectedPosition, "?"]);
+
+    [Fact]
+    public void ReportsQuotedStringDiagnosticWithoutFormatArgument()
+    {
+        const string condition = "true == '@(foo";
+        AssertParseError(condition, "IllFormedQuotedStringInCondition", 9, [condition, 9]);
+    }
+
+    [Theory]
+    [InlineData("%(Filename)", "BuiltInMetadataNotAllowedInThisConditional", 11, "Filename")]
+    [InlineData("'%(Filename)'", "BuiltInMetadataNotAllowedInThisConditional", 1, "Filename")]
+    [InlineData("%(Custom)", "CustomMetadataNotAllowedInThisConditional", 9, "Custom")]
+    [InlineData("'%(Custom)'", "CustomMetadataNotAllowedInThisConditional", 1, "Custom")]
+    [InlineData("%(Compile.Filename)", "BuiltInMetadataNotAllowedInThisConditional", 19, "Filename")]
+    [InlineData("'%(Compile.Filename)'", "BuiltInMetadataNotAllowedInThisConditional", 1, "Filename")]
+    [InlineData("%(Compile.Custom)", "CustomMetadataNotAllowedInThisConditional", 17, "Custom")]
+    [InlineData("'%(Compile.Custom)'", "CustomMetadataNotAllowedInThisConditional", 1, "Custom")]
+    [InlineData("%()", "CustomMetadataNotAllowedInThisConditional", 3, "%()")]
+    [InlineData("'%()'", "CustomMetadataNotAllowedInThisConditional", 1, "")]
+    [InlineData("%(.Filename)", "CustomMetadataNotAllowedInThisConditional", 12, ".Filename")]
+    [InlineData("%(Compile.)", "CustomMetadataNotAllowedInThisConditional", 11, "Compile.")]
+    [InlineData("%(Compile..Filename)", "CustomMetadataNotAllowedInThisConditional", 20, ".Filename")]
+    [InlineData("'%(Compile..Filename)'", "CustomMetadataNotAllowedInThisConditional", 1, ".Filename")]
+    [InlineData("'%(Filename", "BuiltInMetadataNotAllowedInThisConditional", 1, "Filename")]
+    [InlineData("'%(Filename'", "CustomMetadataNotAllowedInThisConditional", 1, "Filename'")]
+    public void PreservesMetadataDiagnosticPositions(
+        string condition, string expectedResource, int expectedPosition, string metadataName)
+        => AssertParseError(
+            condition, expectedResource, expectedPosition, [condition, expectedPosition, metadataName], ParserOptions.AllowProperties);
+
+    [Theory]
+    [InlineData("%(Compile.Filename)", (int)ParserOptions.AllowBuiltInMetadata)]
+    [InlineData("'%(Compile.Filename)'", (int)ParserOptions.AllowBuiltInMetadata)]
+    [InlineData("%(Compile.Custom)", (int)ParserOptions.AllowCustomMetadata)]
+    [InlineData("'%(Compile.Custom)'", (int)ParserOptions.AllowCustomMetadata)]
+    [InlineData("%(Compile..Filename)", (int)ParserOptions.AllowCustomMetadata)]
+    public void AllowsMetadataWhenItsKindIsPermitted(string condition, int allowedMetadata)
+    {
+        bool warningLogged = false;
+        MockLoggingService loggingService = new(_ => warningLogged = true);
+        EvaluationLoggingContext loggingContext = new(
+            loggingService, BuildEventContext.Invalid, MockElementLocation.Instance.File);
+        Parser parser = new();
+
+        _ = parser.Parse(
+            condition, ParserOptions.AllowProperties | (ParserOptions)allowedMetadata, MockElementLocation.Instance, loggingContext);
+        parser.LogWarnings(condition, loggingContext);
+
+        warningLogged.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void PreservesWhitespaceDiagnosticPosition()
+    {
+        const string condition = "$( x )";
+        AssertParseError(condition, "IllFormedPropertySpaceInCondition", 4, [condition, 4, " "]);
     }
 
     [Theory]
@@ -149,12 +266,12 @@ public class ParserTest
     [InlineData("($(a) == 1 or $(b) == 2) and $(c) == 3", false)]
     public void ReportsCompatibilityWarningForMixedAndOr(string condition, bool expectedWarning)
     {
-        bool warningLogged = false;
+        int warningCount = 0;
         MockLoggingService loggingService = new(message =>
         {
             if (message == "ConditionMaybeEvaluatedIncorrectly")
             {
-                warningLogged = true;
+                warningCount++;
             }
         });
 
@@ -166,7 +283,7 @@ public class ParserTest
         _ = parser.Parse(condition, ParserOptions.AllowAll, MockElementLocation.Instance, loggingContext);
         parser.LogWarnings(condition, loggingContext);
 
-        warningLogged.ShouldBe(expectedWarning);
+        warningCount.ShouldBe(expectedWarning ? 1 : 0);
     }
 
     [Theory]
@@ -201,6 +318,49 @@ public class ParserTest
         _ = parser.Parse("true", ParserOptions.AllowAll, MockElementLocation.Instance, loggingContext);
         parser.LogWarnings("true", loggingContext);
         warningCount.ShouldBe(expectedWarningCount);
+    }
+
+    [Theory]
+    [InlineData("true or false and true false", 1, "UnexpectedTokenInCondition")]
+    [InlineData("true or false and", 0, "UnexpectedTokenInCondition")]
+    [InlineData("true and false or true and false or ?", 0, "UnexpectedCharacterInCondition")]
+    [InlineData("true or false and true and ?", 0, "UnexpectedCharacterInCondition")]
+    [InlineData("(true or false and true) ?", 1, "UnexpectedCharacterInCondition")]
+    public void RetainsRecordedWarningsWhenParsingFails(
+        string expression, int expectedWarningCount, string expectedErrorResource)
+    {
+        int warningCount = 0;
+        MockLoggingService loggingService = new(message =>
+        {
+            if (message == "ConditionMaybeEvaluatedIncorrectly")
+            {
+                warningCount++;
+            }
+        });
+        EvaluationLoggingContext loggingContext = new(
+            loggingService, BuildEventContext.Invalid, MockElementLocation.Instance.File);
+        Parser parser = new();
+
+        InvalidProjectFileException exception = Should.Throw<InvalidProjectFileException>(() =>
+            parser.Parse(expression, ParserOptions.AllowAll, MockElementLocation.Instance, loggingContext));
+
+        warningCount.ShouldBe(expectedWarningCount);
+        _ = ResourceUtilities.FormatResourceStringStripCodeAndKeyword(out string? expectedCode, out _, expectedErrorResource);
+        exception.ErrorCode.ShouldBe(expectedCode);
+    }
+
+    private static void AssertParseError(
+        string condition, string expectedResource, int expectedPosition, object?[] expectedArguments, ParserOptions options = ParserOptions.AllowAll)
+    {
+        Parser parser = new();
+        InvalidProjectFileException exception = Should.Throw<InvalidProjectFileException>(() =>
+            parser.Parse(condition, options, MockElementLocation.Instance));
+        string expectedMessage = ResourceUtilities.FormatResourceStringStripCodeAndKeyword(
+            out string? expectedCode, out _, expectedResource, expectedArguments);
+
+        parser.errorPosition.ShouldBe(expectedPosition);
+        exception.ErrorCode.ShouldBe(expectedCode);
+        exception.BaseMessage.ShouldBe(expectedMessage);
     }
 
     private static ParsedCondition Parse(string condition, ParserOptions options = ParserOptions.AllowAll) =>
