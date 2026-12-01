@@ -541,7 +541,7 @@ internal sealed class Scanner
         // Maybe we need to generate an error for invalid characters in property name?
         // For now, just wait and let the property evaluation handle the error case.
         _position++;
-        _current = Token.Property(_text.Substring(start, _position - start));
+        _current = Token.Property(_text, start, _position - start);
 
         return true;
     }
@@ -596,7 +596,7 @@ internal sealed class Scanner
             return false;
         }
 
-        _current = Token.ItemMetadata(_text.Substring(start, length));
+        _current = Token.ItemMetadata(_text, start, length);
         return true;
     }
 
@@ -751,7 +751,7 @@ internal sealed class Scanner
             return false;
         }
 
-        _current = Token.ItemList(_text.Substring(start, _position - start));
+        _current = Token.ItemList(_text, start, _position - start);
         return true;
     }
 
@@ -848,7 +848,7 @@ internal sealed class Scanner
             return false;
         }
 
-        _current = Token.String(_text.Substring(start, _position - start), expandable);
+        _current = Token.String(_text, start, _position - start, expandable);
         _position++;
         return true;
     }
@@ -897,8 +897,8 @@ internal sealed class Scanner
         SkipWhiteSpace();
 
         _current = At('(')
-            ? Token.FunctionName(_text.Substring(start, end - start))
-            : Token.String(_text.Substring(start, end - start));
+            ? Token.FunctionName(_text, start, end - start)
+            : Token.String(_text, start, end - start);
 
         return true;
     }
@@ -943,7 +943,7 @@ internal sealed class Scanner
 
         // Do we need to error on malformed input like 0.00.00)? or will the conversion handle it?
         // For now, let the conversion generate the error.
-        _current = Token.Number(_text.Substring(start, _position - start));
+        _current = Token.Number(_text, start, _position - start);
         return true;
     }
 
