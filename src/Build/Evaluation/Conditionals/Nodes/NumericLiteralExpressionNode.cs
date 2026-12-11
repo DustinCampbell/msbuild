@@ -16,17 +16,17 @@ namespace Microsoft.Build.Evaluation;
 ///  converted. A number with more than one period can still be evaluated as a version.
 /// </remarks>
 [DebuggerDisplay("{DebuggerDisplay,nq}")]
-internal sealed class NumericExpressionNode : ExpressionNode
+internal sealed class NumericLiteralExpressionNode : ExpressionNode
 {
     private readonly string _value;
 
     /// <summary>
-    ///  Initializes a new instance of the <see cref="NumericExpressionNode"/> class.
+    ///  Initializes a new instance of the <see cref="NumericLiteralExpressionNode"/> class.
     /// </summary>
     /// <param name="value">The text of the number.</param>
-    internal NumericExpressionNode(string value)
+    internal NumericLiteralExpressionNode(string value)
     {
-        Assumed.NotNullOrEmpty(value, "NumericExpressionNode cannot have empty value");
+        Assumed.NotNullOrEmpty(value, "NumericLiteralExpressionNode cannot have empty value");
         _value = value;
     }
 

@@ -9,54 +9,30 @@ using Microsoft.Build.Shared;
 namespace Microsoft.Build.Evaluation;
 
 /// <summary>
-///  A string value: a quoted string, an unquoted simple string, or a property, item list, or item metadata reference.
+///  A string that's expanded when it's evaluated: a property, item list, or item metadata reference, or a quoted
+///  string that contains one, such as <c>'$(Configuration)|$(Platform)'</c>.
 /// </summary>
+/// <param name="value">The text of the string, without quotes.</param>
+/// <param name="stateSlot">The evaluation-state slot that caches the expanded value.</param>
 /// <remarks>
 ///  <para>
-///   An expandable string, such as <c>'$(Configuration)'</c> or <c>@(Compile)</c>, is expanded when it's evaluated.
 ///   Parsed conditions are shared, so the expanded value is cached in the evaluation state, in the slot given by
-///   <see cref="StateSlot"/>. A literal string needs no expansion and has no slot.
+///   <paramref name="stateSlot"/>.
 ///  </para>
 ///  <para>
-///   The string is converted to a boolean, number, or version as each comparison needs.
+///   The expanded string is converted to a boolean, number, or version as each comparison needs.
 ///  </para>
 /// </remarks>
 [DebuggerDisplay("{DebuggerDisplay,nq}")]
-internal sealed class StringExpressionNode : ExpressionNode
+internal sealed class ExpandableStringExpressionNode(string value, int stateSlot) : ExpressionNode
 {
-    private readonly string _value;
-
-    // Whether the string may contain content that needs expansion, such as a property reference or an escaped
-    // character.
-    private readonly bool _expandable;
+    private readonly string _value = value;
 
     // Whether the string is exactly "$(MSBuildToolsVersion)", which numeric and version comparisons treat specially.
-    private readonly bool _isMSBuildToolsVersionExpansion;
+    private readonly bool _isMSBuildToolsVersionExpansion = string.Equals(value, "$(MSBuildToolsVersion)", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    ///  Initializes a new instance of the <see cref="StringExpressionNode"/> class.
-    /// </summary>
-    /// <param name="value">The text of the string, without quotes.</param>
-    /// <param name="expandable">
-    ///  <see langword="true"/> if <paramref name="value"/> may need expansion during evaluation; otherwise,
-    ///  <see langword="false"/>.
-    /// </param>
-    /// <param name="stateSlot">
-    ///  The evaluation-state slot that caches the expanded value, or <c>-1</c> if the string isn't expandable.
-    /// </param>
-    internal StringExpressionNode(string value, bool expandable, int stateSlot)
-    {
-        _value = value;
-        _expandable = expandable;
-        _isMSBuildToolsVersionExpansion = expandable &&
-            string.Equals(value, "$(MSBuildToolsVersion)", StringComparison.OrdinalIgnoreCase);
-        StateSlot = stateSlot;
-    }
-
-    /// <summary>
-    ///  Gets the evaluation-state slot that caches the expanded value, or <c>-1</c> if the string isn't expandable.
-    /// </summary>
-    internal int StateSlot { get; }
+    // The evaluation-state slot that caches the expanded value.
+    private readonly int _stateSlot = stateSlot;
 
     /// <inheritdoc/>
     internal override bool TryBoolEvaluate(ConditionEvaluator.IConditionEvaluationState state, out bool result)
@@ -93,26 +69,21 @@ internal sealed class StringExpressionNode : ExpressionNode
     /// </remarks>
     internal override bool EvaluatesToEmpty(ConditionEvaluator.IConditionEvaluationState state)
     {
-        if (!_expandable)
-        {
-            return _value.Length == 0;
-        }
-
-        string? cachedExpandedValue = state.GetCachedExpandedValue(StateSlot);
+        string? cachedExpandedValue = state.GetCachedExpandedValue(_stateSlot);
 
         if (cachedExpandedValue is null)
         {
             switch (_value.Length)
             {
                 case 0:
-                    state.SetCachedExpandedValue(StateSlot, string.Empty);
+                    state.SetCachedExpandedValue(_stateSlot, string.Empty);
                     return true;
 
                 // A string of 1 or 2 characters can't be a property, item list, or item metadata reference, and it isn't
                 // empty.
                 case 1:
                 case 2:
-                    state.SetCachedExpandedValue(StateSlot, _value);
+                    state.SetCachedExpandedValue(_stateSlot, _value);
                     return false;
 
                 default:
@@ -136,7 +107,7 @@ internal sealed class StringExpressionNode : ExpressionNode
 
             // The expansion finished, so the result is accurate. Cache it so the work isn't done again.
             cachedExpandedValue = expandBreakEarly;
-            state.SetCachedExpandedValue(StateSlot, cachedExpandedValue);
+            state.SetCachedExpandedValue(_stateSlot, cachedExpandedValue);
         }
 
         return cachedExpandedValue.Length == 0;
@@ -144,7 +115,7 @@ internal sealed class StringExpressionNode : ExpressionNode
 
     /// <inheritdoc/>
     internal override bool IsUnexpandedValueEmpty()
-        => string.IsNullOrEmpty(_value);
+        => _value.Length == 0;
 
     /// <inheritdoc/>
     /// <returns>
@@ -155,21 +126,16 @@ internal sealed class StringExpressionNode : ExpressionNode
 
     /// <inheritdoc/>
     /// <returns>
-    ///  The expanded text. A string that isn't expandable is returned as is.
+    ///  The expanded text.
     /// </returns>
     internal override string GetExpandedValue(ConditionEvaluator.IConditionEvaluationState state)
     {
-        if (!_expandable)
-        {
-            return _value;
-        }
-
-        string? cachedExpandedValue = state.GetCachedExpandedValue(StateSlot);
+        string? cachedExpandedValue = state.GetCachedExpandedValue(_stateSlot);
 
         if (cachedExpandedValue is null)
         {
             cachedExpandedValue = state.ExpandIntoString(_value);
-            state.SetCachedExpandedValue(StateSlot, cachedExpandedValue);
+            state.SetCachedExpandedValue(_stateSlot, cachedExpandedValue);
         }
 
         return cachedExpandedValue;
