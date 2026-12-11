@@ -574,12 +574,11 @@ public class ConditionEvaluator_Tests(ITestOutputHelper output)
         string condition = $"'{value}'";
         ParsedCondition parsed = new Parser().Parse(
             condition, ParserOptions.AllowProperties, ElementLocation.Empty);
-        StringExpressionNode node = parsed.Root.ShouldBeOfType<StringExpressionNode>();
+        StringLiteralExpressionNode node = parsed.Root.ShouldBeOfType<StringLiteralExpressionNode>();
         ConditionEvaluator.ConditionEvaluationState<ProjectPropertyInstance, ProjectItemInstance> state = new(
             condition, CreateExpander(FileSystems.Default), ExpanderOptions.ExpandProperties,
             null, env.DefaultTestDirectory.Path, ElementLocation.Empty, FileSystems.Default);
 
-        node.StateSlot.ShouldBe(-1);
         node.GetExpandedValue(state).ShouldBe(value);
         node.EvaluatesToEmpty(state).ShouldBe(value.Length == 0);
         node.TryBoolEvaluate(state, out _).ShouldBe(convertsToBool);

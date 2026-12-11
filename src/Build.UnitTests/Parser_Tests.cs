@@ -221,7 +221,7 @@ namespace Microsoft.Build.UnitTests
             Parser p = new Parser();
             ParsedCondition tree = p.Parse("@(item->foo('ab'))",
                 ParserOptions.AllowProperties | ParserOptions.AllowItemLists, _elementLocation);
-            Assert.IsType<StringExpressionNode>(tree.Root);
+            Assert.IsType<ExpandableStringExpressionNode>(tree.Root);
             Assert.Equal("@(item->foo('ab'))", tree.Root.GetUnexpandedValue(null));
 
             tree = p.Parse("!@(item->foo())",

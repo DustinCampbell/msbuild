@@ -465,6 +465,7 @@
     <Compile Include="Evaluation\Conditionals\Nodes\BooleanExpressionNode.cs" />
     <Compile Include="Evaluation\Conditionals\Nodes\EqualityExpressionNode.cs" />
     <Compile Include="Evaluation\Conditionals\Nodes\EqualsExpressionNode.cs" />
+    <Compile Include="Evaluation\Conditionals\Nodes\ExpandableStringExpressionNode.cs" />
     <Compile Include="Evaluation\Conditionals\Nodes\ExpressionNode.cs" />
     <Compile Include="Evaluation\Conditionals\Nodes\FunctionCallExpressionNode.cs" />
     <Compile Include="Evaluation\Conditionals\Nodes\GreaterThanExpressionNode.cs" />
@@ -473,10 +474,10 @@
     <Compile Include="Evaluation\Conditionals\Nodes\LessThanOrEqualToExpressionNode.cs" />
     <Compile Include="Evaluation\Conditionals\Nodes\NotEqualsExpressionNode.cs" />
     <Compile Include="Evaluation\Conditionals\Nodes\NotExpressionNode.cs" />
-    <Compile Include="Evaluation\Conditionals\Nodes\NumericExpressionNode.cs" />
+    <Compile Include="Evaluation\Conditionals\Nodes\NumericLiteralExpressionNode.cs" />
     <Compile Include="Evaluation\Conditionals\Nodes\OrExpressionNode.cs" />
     <Compile Include="Evaluation\Conditionals\Nodes\RelationalExpressionNode.cs" />
-    <Compile Include="Evaluation\Conditionals\Nodes\StringExpressionNode.cs" />
+    <Compile Include="Evaluation\Conditionals\Nodes\StringLiteralExpressionNode.cs" />
     <Compile Include="Evaluation\Conditionals\ParsedCondition.cs" />
     <Compile Include="Evaluation\Conditionals\Parser.cs" />
     <Compile Include="Evaluation\Conditionals\ParserOptions.cs" />

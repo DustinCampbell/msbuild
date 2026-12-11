@@ -362,12 +362,12 @@ internal sealed class Parser
         // Pick the node for the current token, or null if it isn't an argument.
         ExpressionNode? node = current.Kind switch
         {
-            TokenKind.String => CreateStringNode(current.Text, expandable: false),
-            TokenKind.ExpandableString => CreateStringNode(current.Text, expandable: true),
-            TokenKind.Property => CreateStringNode(current.Text, expandable: true),
-            TokenKind.ItemMetadata => CreateStringNode(current.Text, expandable: true),
-            TokenKind.ItemList => CreateStringNode(current.Text, expandable: true),
-            TokenKind.Numeric => new NumericExpressionNode(current.Text),
+            TokenKind.String => new StringLiteralExpressionNode(current.Text),
+            TokenKind.ExpandableString => CreateExpandableStringNode(current.Text),
+            TokenKind.Property => CreateExpandableStringNode(current.Text),
+            TokenKind.ItemMetadata => CreateExpandableStringNode(current.Text),
+            TokenKind.ItemList => CreateExpandableStringNode(current.Text),
+            TokenKind.Numeric => new NumericLiteralExpressionNode(current.Text),
             _ => null,
         };
 
@@ -381,22 +381,18 @@ internal sealed class Parser
     }
 
     /// <summary>
-    ///  Creates a string node, assigning it an evaluation-state slot if it's expandable.
+    ///  Creates an expandable string node and assigns it the next evaluation-state slot.
     /// </summary>
     /// <param name="value">The text of the string.</param>
-    /// <param name="expandable">
-    ///  <see langword="true"/> if <paramref name="value"/> may need expansion during evaluation; otherwise,
-    ///  <see langword="false"/>.
-    /// </param>
     /// <returns>
-    ///  The new string node.
+    ///  The new expandable string node.
     /// </returns>
     /// <remarks>
-    ///  Parsed trees can be shared, so only expandable nodes get state slots. Literal nodes need no state and get
-    ///  <c>-1</c>.
+    ///  Parsed trees can be shared, so each expandable node caches its expanded value in its own slot of the evaluation
+    ///  state. Literal strings need no state.
     /// </remarks>
-    private StringExpressionNode CreateStringNode(string value, bool expandable)
-        => new(value, expandable, expandable ? _stringNodeStateCount++ : -1);
+    private ExpandableStringExpressionNode CreateExpandableStringNode(string value)
+        => new(value, _stringNodeStateCount++);
 
     /// <summary>
     ///  Moves past the current token if it's of the specified kind.
