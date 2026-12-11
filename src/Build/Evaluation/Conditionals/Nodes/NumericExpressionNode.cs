@@ -3,60 +3,71 @@
 
 using System;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Build.Shared;
 
-namespace Microsoft.Build.Evaluation
+namespace Microsoft.Build.Evaluation;
+
+/// <summary>
+///  A number, such as <c>1.5</c> or <c>0x1F</c>.
+/// </summary>
+/// <remarks>
+///  The text isn't validated when it's parsed. A malformed number, such as <c>1.2.3</c>, only fails when it's
+///  converted. A number with more than one period can still be evaluated as a version.
+/// </remarks>
+[DebuggerDisplay("{DebuggerDisplay,nq}")]
+internal sealed class NumericExpressionNode : ExpressionNode
 {
+    private readonly string _value;
+
     /// <summary>
-    /// Represents a number - evaluates as numeric.
+    ///  Initializes a new instance of the <see cref="NumericExpressionNode"/> class.
     /// </summary>
-    [DebuggerDisplay("{DebuggerDisplay,nq}")]
-    internal sealed class NumericExpressionNode : OperandExpressionNode
+    /// <param name="value">The text of the number.</param>
+    internal NumericExpressionNode(string value)
     {
-        private readonly string _value;
-
-        internal NumericExpressionNode(string value)
-        {
-            Assumed.NotNullOrEmpty(value, "NumericExpressionNode cannot have empty value");
-            _value = value;
-        }
-
-        internal override bool TryBoolEvaluate(ConditionEvaluator.IConditionEvaluationState state, out bool result)
-        {
-            result = default;
-            return false;
-        }
-
-        internal override bool TryNumericEvaluate(ConditionEvaluator.IConditionEvaluationState state, out double result)
-        {
-            return ConversionUtilities.TryConvertDecimalOrHexToDouble(_value, out result);
-        }
-
-        internal override bool TryVersionEvaluate(ConditionEvaluator.IConditionEvaluationState state, out Version? result)
-        {
-            return Version.TryParse(_value, out result);
-        }
-
-        /// <inheritdoc cref="GenericExpressionNode"/>
-        internal override bool IsUnexpandedValueEmpty()
-            => false;
-
-        /// <summary>
-        /// Get the unexpanded value
-        /// </summary>
-        internal override string GetUnexpandedValue(ConditionEvaluator.IConditionEvaluationState state)
-        {
-            return _value;
-        }
-
-        /// <summary>
-        /// Get the expanded value
-        /// </summary>
-        internal override string GetExpandedValue(ConditionEvaluator.IConditionEvaluationState state)
-        {
-            return _value;
-        }
-
-        internal override string DebuggerDisplay => $"#\"{_value}\")";
+        Assumed.NotNullOrEmpty(value, "NumericExpressionNode cannot have empty value");
+        _value = value;
     }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    ///  A number is never a boolean, so this always fails.
+    /// </remarks>
+    internal override bool TryBoolEvaluate(ConditionEvaluator.IConditionEvaluationState state, out bool result)
+    {
+        result = default;
+        return false;
+    }
+
+    /// <inheritdoc/>
+    internal override bool TryNumericEvaluate(ConditionEvaluator.IConditionEvaluationState state, out double result)
+        => ConversionUtilities.TryConvertDecimalOrHexToDouble(_value, out result);
+
+    /// <inheritdoc/>
+    internal override bool TryVersionEvaluate(ConditionEvaluator.IConditionEvaluationState state, [NotNullWhen(true)] out Version? result)
+        => Version.TryParse(_value, out result);
+
+    /// <inheritdoc/>
+    /// <returns>
+    ///  The text of the number.
+    /// </returns>
+    internal override string GetExpandedValue(ConditionEvaluator.IConditionEvaluationState state)
+        => _value;
+
+    /// <inheritdoc/>
+    /// <returns>
+    ///  The text of the number.
+    /// </returns>
+    internal override string GetUnexpandedValue(ConditionEvaluator.IConditionEvaluationState state)
+        => _value;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    ///  A number is never empty.
+    /// </remarks>
+    internal override bool IsUnexpandedValueEmpty()
+        => false;
+
+    internal override string DebuggerDisplay => $"#\"{_value}\"";
 }

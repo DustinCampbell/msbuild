@@ -20,7 +20,7 @@ internal readonly record struct NodeStateLayout(int StringSlotCount);
 /// </summary>
 /// <param name="Root">Root of the shared expression tree.</param>
 /// <param name="StateLayout">Layout for each evaluation's private node-state storage.</param>
-internal sealed record ParsedCondition(GenericExpressionNode Root, NodeStateLayout StateLayout)
+internal sealed record ParsedCondition(ExpressionNode Root, NodeStateLayout StateLayout)
 {
     /// <summary>
     /// Parses an uncached condition and reports compatibility warnings.

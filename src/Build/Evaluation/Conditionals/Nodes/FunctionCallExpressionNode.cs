@@ -6,194 +6,205 @@ using System.Collections.Generic;
 using System.IO;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Internal;
-
 using TaskItem = Microsoft.Build.Execution.ProjectItemInstance.TaskItem;
 
-#nullable disable
+namespace Microsoft.Build.Evaluation;
 
-namespace Microsoft.Build.Evaluation
+/// <summary>
+///  A call to a condition function: <c>Exists</c> or <c>HasTrailingSlash</c>.
+/// </summary>
+/// <remarks>
+///  An unknown function name or a wrong number of arguments is reported when the node is evaluated, not when it's
+///  parsed. So a call that's never evaluated, such as <c>Foo()</c> in <c>false and Foo()</c>, isn't an error.
+/// </remarks>
+internal sealed class FunctionCallExpressionNode : BooleanExpressionNode
 {
+    private readonly string _functionName;
+    private readonly List<ExpressionNode?> _arguments;
+
     /// <summary>
-    /// Evaluates a function expression, such as "Exists('foo')"
+    ///  Initializes a new instance of the <see cref="FunctionCallExpressionNode"/> class.
     /// </summary>
-    internal sealed class FunctionCallExpressionNode : OperatorExpressionNode
+    /// <param name="functionName">The function name, as written in the condition.</param>
+    /// <param name="arguments">
+    ///  The arguments. An empty argument, as in <c>Foo(a, )</c>, is <see langword="null"/>.
+    /// </param>
+    internal FunctionCallExpressionNode(string functionName, List<ExpressionNode?> arguments)
     {
-        private readonly List<GenericExpressionNode> _arguments;
-        private readonly string _functionName;
+        _functionName = functionName;
+        _arguments = arguments;
+    }
 
-        internal FunctionCallExpressionNode(string functionName, List<GenericExpressionNode> arguments)
+    /// <inheritdoc/>
+    /// <exception cref="Exceptions.InvalidProjectFileException">
+    ///  The function is unknown, has the wrong number of arguments, or is passed more than one item where it expects a
+    ///  single value.
+    /// </exception>
+    protected override bool BoolEvaluate(ConditionEvaluator.IConditionEvaluationState state)
+    {
+        if (string.Equals(_functionName, "Exists", StringComparison.OrdinalIgnoreCase))
         {
-            _functionName = functionName;
-            _arguments = arguments;
-        }
+            VerifyArgumentCount(1, state);
 
-        /// <summary>
-        /// Evaluate node as boolean
-        /// </summary>
-        internal override bool BoolEvaluate(ConditionEvaluator.IConditionEvaluationState state)
-        {
-            if (String.Equals(_functionName, "exists", StringComparison.OrdinalIgnoreCase))
+            try
             {
-                // Check we only have one argument
-                VerifyArgumentCount(1, state);
-
-                try
+                // Every file or directory in the expanded argument must exist. A file counts as existing if it's
+                // already loaded in the project cache.
+                List<string>? paths = ExpandArgumentAsFileList(FirstArgument, state);
+                if (paths is null)
                 {
-                    // Expand the items and use DefaultIfEmpty in case there is nothing returned
-                    // Then check if everything is not null (because the list was empty), not
-                    // already loaded into the cache, and exists
-                    List<string> list = ExpandArgumentAsFileList(_arguments[0], state);
-                    if (list == null)
+                    return false;
+                }
+
+                foreach (string path in paths)
+                {
+                    if (path is null)
                     {
                         return false;
                     }
 
-                    foreach (var item in list)
+                    if (state.LoadedProjectsCache?.TryGet(path) is null &&
+                        !FileUtilities.FileOrDirectoryExistsNoThrow(path, state.FileSystem))
                     {
-                        if (item == null || !(state.LoadedProjectsCache?.TryGet(item) != null || FileUtilities.FileOrDirectoryExistsNoThrow(item, state.FileSystem)))
-                        {
-                            return false;
-                        }
+                        return false;
                     }
-
-                    return true;
                 }
-                catch (Exception e) when (ExceptionHandling.IsIoRelatedException(e))
-                {
-                    // Ignore invalid characters or path related exceptions
 
-                    // We will ignore the PathTooLong exception caused by GetFullPath because in single proc this code
-                    // is not executed and the condition is just evaluated to false as File.Exists and Directory.Exists does not throw in this situation.
-                    // To be consistant with that we will return a false in this case also.
-                    // DevDiv Bugs: 46035
-
-                    return false;
-                }
+                return true;
             }
-            else if (String.Equals(_functionName, "HasTrailingSlash", StringComparison.OrdinalIgnoreCase))
+            catch (Exception e) when (ExceptionHandling.IsIoRelatedException(e))
             {
-                // Check we only have one argument
-                VerifyArgumentCount(1, state);
-
-                // Expand properties and items, and verify the result is an appropriate scalar
-                string expandedValue = ExpandArgumentForScalarParameter("HasTrailingSlash", _arguments[0], state);
-
-                // Is the last character a backslash?
-                if (expandedValue.Length != 0)
-                {
-                    char lastCharacter = expandedValue[expandedValue.Length - 1];
-                    // Either back or forward slashes satisfy the function: this is useful for URL's
-                    return lastCharacter == Path.DirectorySeparatorChar || lastCharacter == Path.AltDirectorySeparatorChar || lastCharacter == '\\';
-                }
-                else
-                {
-                    return false;
-                }
-            }
-            // We haven't implemented any other "functions"
-            else
-            {
-                ProjectErrorUtilities.ThrowInvalidProject(
-                    state.ElementLocation,
-                    "UndefinedFunctionCall",
-                    state.Condition,
-                    _functionName);
-
+                // Treat invalid characters and other path errors as "doesn't exist". For example, GetFullPath can
+                // throw PathTooLongException, but File.Exists and Directory.Exists don't, so returning false keeps
+                // the result consistent. (DevDiv Bugs: 46035)
                 return false;
             }
         }
 
-        /// <summary>
-        /// Expands properties and items in the argument, and verifies that the result is consistent
-        /// with a scalar parameter type.
-        /// </summary>
-        /// <param name="function">Function name for errors</param>
-        /// <param name="argumentNode">Argument to be expanded</param>
-        /// <param name="state"></param>
-        /// <param name="isFilePath">True if this is afile name and the path should be normalized</param>
-        /// <returns>Scalar result</returns>
-        private static string ExpandArgumentForScalarParameter(string function, GenericExpressionNode argumentNode, ConditionEvaluator.IConditionEvaluationState state,
-            bool isFilePath = true)
+        if (string.Equals(_functionName, "HasTrailingSlash", StringComparison.OrdinalIgnoreCase))
         {
-            string argument = argumentNode.GetUnexpandedValue(state);
+            VerifyArgumentCount(1, state);
 
-            // Fix path before expansion
-            if (isFilePath)
+            string expandedValue = ExpandArgumentForScalarParameter("HasTrailingSlash", FirstArgument, state);
+            if (expandedValue.Length == 0)
             {
-                argument = FileUtilities.FixFilePath(argument);
+                return false;
             }
 
-            IList<TaskItem> items = state.ExpandIntoTaskItems(argument);
+            // Either kind of slash counts, which is useful for URLs.
+            char lastCharacter = expandedValue[expandedValue.Length - 1];
+            return lastCharacter == Path.DirectorySeparatorChar ||
+                lastCharacter == Path.AltDirectorySeparatorChar ||
+                lastCharacter == '\\';
+        }
 
-            string expandedValue = String.Empty;
+        ProjectErrorUtilities.ThrowInvalidProject(
+            state.ElementLocation,
+            "UndefinedFunctionCall",
+            state.Condition,
+            _functionName);
 
-            if (items.Count == 0)
-            {
-                // Empty argument, that's fine.
-            }
-            else if (items.Count == 1)
-            {
-                expandedValue = items[0].ItemSpec;
-            }
-            else // too many items for the function
-            {
-                // We only allow a single item to be passed into a scalar parameter.
+        return false;
+    }
+
+    /// <summary>
+    ///  Gets the first argument. Only call this after <see cref="VerifyArgumentCount"/> has confirmed there's one.
+    /// </summary>
+    /// <remarks>
+    ///  A call with exactly one argument can't have an empty one, since the parser rejects <c>Foo(!)</c> and similar
+    ///  calls, and treats <c>Foo()</c> as having no arguments.
+    /// </remarks>
+    private ExpressionNode FirstArgument
+        => _arguments[0]!;
+
+    /// <summary>
+    ///  Expands an argument that must be a single value, such as a path.
+    /// </summary>
+    /// <param name="function">The function name, for error messages.</param>
+    /// <param name="argumentNode">The argument to expand.</param>
+    /// <param name="state">The state of the current condition evaluation.</param>
+    /// <returns>
+    ///  The expanded value, or <see cref="string.Empty"/> if the argument expands to nothing.
+    /// </returns>
+    /// <exception cref="Exceptions.InvalidProjectFileException">The argument expands to more than one item.</exception>
+    private static string ExpandArgumentForScalarParameter(
+        string function,
+        ExpressionNode argumentNode,
+        ConditionEvaluator.IConditionEvaluationState state)
+    {
+        // Arguments are always values, which have text.
+        string argument = FileUtilities.FixFilePath(argumentNode.GetUnexpandedValue(state)!);
+
+        IList<TaskItem> items = state.ExpandIntoTaskItems(argument);
+
+        switch (items.Count)
+        {
+            case 0:
+                return string.Empty;
+
+            case 1:
+                return items[0].ItemSpec;
+
+            default:
                 ProjectErrorUtilities.ThrowInvalidProject(
                     state.ElementLocation,
-                    "CannotPassMultipleItemsIntoScalarFunction", function, argument,
+                    "CannotPassMultipleItemsIntoScalarFunction",
+                    function,
+                    argument,
                     state.ExpandIntoString(argument));
-            }
 
-            return expandedValue;
-        }
-
-        private List<string> ExpandArgumentAsFileList(GenericExpressionNode argumentNode, ConditionEvaluator.IConditionEvaluationState state, bool isFilePath = true)
-        {
-            string argument = argumentNode.GetUnexpandedValue(state);
-
-            // Fix path before expansion
-            if (isFilePath)
-            {
-                argument = FileUtilities.FixFilePath(argument);
-            }
-
-            IList<TaskItem> expanded = state.ExpandIntoTaskItems(argument);
-            var expandedCount = expanded.Count;
-
-            if (expandedCount == 0)
-            {
-                return null;
-            }
-
-            var list = new List<string>(capacity: expandedCount);
-            for (var i = 0; i < expandedCount; i++)
-            {
-                var item = expanded[i];
-                if (state.EvaluationDirectory != null && !Path.IsPathRooted(item.ItemSpec))
-                {
-                    list.Add(Path.GetFullPath(Path.Combine(state.EvaluationDirectory, item.ItemSpec)));
-                }
-                else
-                {
-                    list.Add(item.ItemSpec);
-                }
-            }
-
-            return list;
-        }
-
-        /// <summary>
-        /// Check that the number of function arguments is correct.
-        /// </summary>
-        private void VerifyArgumentCount(int expected, ConditionEvaluator.IConditionEvaluationState state)
-        {
-            ProjectErrorUtilities.VerifyThrowInvalidProject(
-                _arguments.Count == expected,
-                 state.ElementLocation,
-                 "IncorrectNumberOfFunctionArguments",
-                 state.Condition,
-                 _arguments.Count,
-                 expected);
+                return string.Empty;
         }
     }
+
+    /// <summary>
+    ///  Expands an argument into a list of full file paths.
+    /// </summary>
+    /// <param name="argumentNode">The argument to expand.</param>
+    /// <param name="state">The state of the current condition evaluation.</param>
+    /// <returns>
+    ///  The expanded paths, made absolute relative to the evaluation directory; or <see langword="null"/> if the
+    ///  argument expands to nothing.
+    /// </returns>
+    private static List<string>? ExpandArgumentAsFileList(ExpressionNode argumentNode, ConditionEvaluator.IConditionEvaluationState state)
+    {
+        // Arguments are always values, which have text.
+        string argument = FileUtilities.FixFilePath(argumentNode.GetUnexpandedValue(state)!);
+
+        IList<TaskItem> expanded = state.ExpandIntoTaskItems(argument);
+        int expandedCount = expanded.Count;
+
+        if (expandedCount == 0)
+        {
+            return null;
+        }
+
+        List<string> paths = [with(capacity: expandedCount)];
+
+        for (int i = 0; i < expandedCount; i++)
+        {
+            string itemSpec = expanded[i].ItemSpec;
+
+            paths.Add(state.EvaluationDirectory is not null && !Path.IsPathRooted(itemSpec)
+                ? Path.GetFullPath(Path.Combine(state.EvaluationDirectory, itemSpec))
+                : itemSpec);
+        }
+
+        return paths;
+    }
+
+    /// <summary>
+    ///  Verifies that the function was called with the expected number of arguments.
+    /// </summary>
+    /// <param name="expected">The expected number of arguments.</param>
+    /// <param name="state">The state of the current condition evaluation.</param>
+    /// <exception cref="Exceptions.InvalidProjectFileException">The number of arguments is wrong.</exception>
+    private void VerifyArgumentCount(int expected, ConditionEvaluator.IConditionEvaluationState state)
+        => ProjectErrorUtilities.VerifyThrowInvalidProject(
+            _arguments.Count == expected,
+            state.ElementLocation,
+            "IncorrectNumberOfFunctionArguments",
+            state.Condition,
+            _arguments.Count,
+            expected);
 }

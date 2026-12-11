@@ -4,51 +4,52 @@
 using System.Diagnostics;
 using Microsoft.Build.Internal;
 
-namespace Microsoft.Build.Evaluation
+namespace Microsoft.Build.Evaluation;
+
+/// <summary>
+///  The <c>or</c> operation, which is <see langword="true"/> when either operand is <see langword="true"/>.
+/// </summary>
+/// <remarks>
+///  This doesn't update the conditioned properties table.
+/// </remarks>
+[DebuggerDisplay("{DebuggerDisplay,nq}")]
+internal sealed class OrExpressionNode : BinaryExpressionNode
 {
-    /// <summary>
-    /// Performs logical OR on children
-    /// Does not update conditioned properties table
-    /// </summary>
-    [DebuggerDisplay("{DebuggerDisplay,nq}")]
-    internal sealed class OrExpressionNode : OperatorExpressionNode
+    /// <inheritdoc/>
+    /// <remarks>
+    ///  The right operand is only evaluated when the left operand is <see langword="false"/>.
+    /// </remarks>
+    /// <exception cref="Exceptions.InvalidProjectFileException">An evaluated operand doesn't evaluate to a boolean.</exception>
+    protected override bool BoolEvaluate(ConditionEvaluator.IConditionEvaluationState state)
     {
-        /// <summary>
-        /// Evaluate as boolean
-        /// </summary>
-        internal override bool BoolEvaluate(ConditionEvaluator.IConditionEvaluationState state)
+        if (!Left.TryBoolEvaluate(state, out bool leftBool))
         {
-            if (!LeftChild.TryBoolEvaluate(state, out bool leftBool))
-            {
-                ProjectErrorUtilities.ThrowInvalidProject(
-                    state.ElementLocation,
-                    "ExpressionDoesNotEvaluateToBoolean",
-                    LeftChild.GetUnexpandedValue(state),
-                    LeftChild.GetExpandedValue(state),
-                    state.Condition);
-            }
-
-            if (leftBool)
-            {
-                // Short circuit
-                return true;
-            }
-            else
-            {
-                if (!RightChild.TryBoolEvaluate(state, out bool rightBool))
-                {
-                    ProjectErrorUtilities.ThrowInvalidProject(
-                        state.ElementLocation,
-                        "ExpressionDoesNotEvaluateToBoolean",
-                        RightChild.GetUnexpandedValue(state),
-                        RightChild.GetExpandedValue(state),
-                        state.Condition);
-                }
-
-                return rightBool;
-            }
+            ProjectErrorUtilities.ThrowInvalidProject(
+                state.ElementLocation,
+                "ExpressionDoesNotEvaluateToBoolean",
+                Left.GetUnexpandedValue(state),
+                Left.GetExpandedValue(state),
+                state.Condition);
         }
 
-        internal override string DebuggerDisplay => $"(or {LeftChild.DebuggerDisplay} {RightChild.DebuggerDisplay})";
+        // Short-circuit: the right operand can't change the result.
+        if (leftBool)
+        {
+            return true;
+        }
+
+        if (!Right.TryBoolEvaluate(state, out bool rightBool))
+        {
+            ProjectErrorUtilities.ThrowInvalidProject(
+                state.ElementLocation,
+                "ExpressionDoesNotEvaluateToBoolean",
+                Right.GetUnexpandedValue(state),
+                Right.GetExpandedValue(state),
+                state.Condition);
+        }
+
+        return rightBool;
     }
+
+    internal override string DebuggerDisplay => $"(or {Left.DebuggerDisplay} {Right.DebuggerDisplay})";
 }

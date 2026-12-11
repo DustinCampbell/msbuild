@@ -12,7 +12,7 @@ using Microsoft.Build.Shared;
 namespace Microsoft.Build.Evaluation;
 
 /// <summary>
-///  Parses an MSBuild condition into a tree of <see cref="GenericExpressionNode"/> objects.
+///  Parses an MSBuild condition into a tree of <see cref="ExpressionNode"/> objects.
 /// </summary>
 /// <remarks>
 ///  <para>
@@ -115,7 +115,7 @@ internal sealed class Parser
                 return ThrowScannerError<ParsedCondition>();
             }
 
-            GenericExpressionNode node = OrExpression();
+            ExpressionNode node = OrExpression();
 
             return _scanner.IsNext(TokenKind.EndOfInput)
                 ? new ParsedCondition(node, new NodeStateLayout(_stringNodeStateCount))
@@ -157,14 +157,14 @@ internal sealed class Parser
     ///  This is the top rule of the grammar, used for the whole condition and for each expression in parentheses.
     ///  It also records whether <c>and</c> and <c>or</c> are mixed at this level, for <see cref="LogWarnings"/>.
     /// </remarks>
-    private GenericExpressionNode OrExpression()
+    private ExpressionNode OrExpression()
     {
         // Track mixes like "A Or B And C" so we can warn users
         // to make the grouping explicit with parentheses.
         bool hasAnd = false;
         bool hasOr = false;
 
-        GenericExpressionNode node = AndExpression(ref hasAnd);
+        ExpressionNode node = AndExpression(ref hasAnd);
 
         // Each "or" makes the expression so far the left operand of a new node.
         while (TryConsume(TokenKind.Or))
@@ -172,8 +172,8 @@ internal sealed class Parser
             hasOr = true;
             node = new OrExpressionNode
             {
-                LeftChild = node,
-                RightChild = AndExpression(ref hasAnd),
+                Left = node,
+                Right = AndExpression(ref hasAnd),
             };
         }
 
@@ -190,9 +190,9 @@ internal sealed class Parser
     ///  The node for the expression. Multiple <c>and</c> operators group from the left, so <c>a and b and c</c>
     ///  means <c>(a and b) and c</c>.
     /// </returns>
-    private GenericExpressionNode AndExpression(ref bool hasAnd)
+    private ExpressionNode AndExpression(ref bool hasAnd)
     {
-        GenericExpressionNode node = ComparisonExpression();
+        ExpressionNode node = ComparisonExpression();
 
         // Each "and" makes the expression so far the left operand of a new node.
         while (TryConsume(TokenKind.And))
@@ -200,8 +200,8 @@ internal sealed class Parser
             hasAnd = true;
             node = new AndExpressionNode
             {
-                LeftChild = node,
-                RightChild = ComparisonExpression(),
+                Left = node,
+                Right = ComparisonExpression(),
             };
         }
 
@@ -214,18 +214,18 @@ internal sealed class Parser
     /// <returns>
     ///  The operand alone, or a comparison node whose children are the two operands.
     /// </returns>
-    private GenericExpressionNode ComparisonExpression()
+    private ExpressionNode ComparisonExpression()
     {
-        GenericExpressionNode lhs = Operand();
+        ExpressionNode lhs = Operand();
 
-        OperatorExpressionNode? node = ComparisonOperator();
+        BinaryExpressionNode? node = ComparisonOperator();
         if (node is null)
         {
             return lhs;
         }
 
-        node.LeftChild = lhs;
-        node.RightChild = Operand();
+        node.Left = lhs;
+        node.Right = Operand();
         return node;
     }
 
@@ -236,17 +236,17 @@ internal sealed class Parser
     ///  A new comparison node without children; or <see langword="null"/> if the current token isn't a comparison
     ///  operator, in which case the token is left for the caller.
     /// </returns>
-    private OperatorExpressionNode? ComparisonOperator()
+    private BinaryExpressionNode? ComparisonOperator()
     {
         // Pick the node for the current token, or null if it isn't a comparison operator.
-        OperatorExpressionNode? node = _scanner.CurrentToken.Kind switch
+        BinaryExpressionNode? node = _scanner.CurrentToken.Kind switch
         {
             TokenKind.LessThan => new LessThanExpressionNode(),
             TokenKind.GreaterThan => new GreaterThanExpressionNode(),
-            TokenKind.LessThanOrEqualTo => new LessThanOrEqualExpressionNode(),
-            TokenKind.GreaterThanOrEqualTo => new GreaterThanOrEqualExpressionNode(),
-            TokenKind.EqualTo => new EqualExpressionNode(),
-            TokenKind.NotEqualTo => new NotEqualExpressionNode(),
+            TokenKind.LessThanOrEqualTo => new LessThanOrEqualToExpressionNode(),
+            TokenKind.GreaterThanOrEqualTo => new GreaterThanOrEqualToExpressionNode(),
+            TokenKind.EqualTo => new EqualsExpressionNode(),
+            TokenKind.NotEqualTo => new NotEqualsExpressionNode(),
             _ => null,
         };
 
@@ -267,10 +267,10 @@ internal sealed class Parser
     ///  The node for the operand.
     /// </returns>
     /// <exception cref="InvalidProjectFileException">The current token can't start an operand.</exception>
-    private GenericExpressionNode Operand()
+    private ExpressionNode Operand()
     {
         // Checks for the String, ExpandableString, Numeric, Property, ItemMetadata, and ItemList token kinds.
-        GenericExpressionNode? arg = Argument();
+        ExpressionNode? arg = Argument();
 
         // If it's one of those, return it.
         if (arg is not null)
@@ -290,7 +290,7 @@ internal sealed class Parser
                     // Move past the '(', then parse the expression inside.
                     AdvanceOrThrow();
 
-                    GenericExpressionNode child = OrExpression();
+                    ExpressionNode child = OrExpression();
                     Expect(TokenKind.RightParenthesis);
                     return child;
                 }
@@ -301,11 +301,11 @@ internal sealed class Parser
 
                 return new NotExpressionNode
                 {
-                    LeftChild = Operand(),
+                    Operand = Operand(),
                 };
 
             default:
-                return ThrowUnexpectedToken<GenericExpressionNode>();
+                return ThrowUnexpectedToken<ExpressionNode>();
         }
     }
 
@@ -331,7 +331,7 @@ internal sealed class Parser
         // The scanner only creates a Function token when '(' comes next
         Assumed.True(hasLeftParenthesis, "A function token must be followed by a left parenthesis.");
 
-        var arglist = new List<GenericExpressionNode?>();
+        var arglist = new List<ExpressionNode?>();
 
         // Add each argument, including empty ones, until there are no more commas.
         if (!_scanner.IsNext(TokenKind.RightParenthesis))
@@ -355,12 +355,12 @@ internal sealed class Parser
     ///  A string or number node; or <see langword="null"/> if the current token isn't an argument, in which case
     ///  the token is left for the caller.
     /// </returns>
-    private GenericExpressionNode? Argument()
+    private ExpressionNode? Argument()
     {
         Token current = _scanner.CurrentToken;
 
         // Pick the node for the current token, or null if it isn't an argument.
-        GenericExpressionNode? node = current.Kind switch
+        ExpressionNode? node = current.Kind switch
         {
             TokenKind.String => CreateStringNode(current.Text, expandable: false),
             TokenKind.ExpandableString => CreateStringNode(current.Text, expandable: true),
