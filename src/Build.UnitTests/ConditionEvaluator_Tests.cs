@@ -511,6 +511,35 @@ public class ConditionEvaluator_Tests(ITestOutputHelper output)
                 ElementLocation.Empty, FileSystems.Default, null);
     }
 
+    /// <summary>
+    ///  Verifies that comparing a function call with an empty string works while collecting conditioned properties.
+    ///  A function call has no string value, so it must not be passed to the conditioned properties table.
+    /// </summary>
+    [Theory]
+    [InlineData("Exists('missing.txt') == ''", false)]
+    [InlineData("'' == Exists('missing.txt')", false)]
+    [InlineData("HasTrailingSlash('a') != ''", true)]
+    public void FunctionCallComparedWithEmptyStringCollectingConditionedProperties(string condition, bool expected)
+    {
+        using TestEnvironment env = TestEnvironment.Create(_output);
+        Dictionary<string, List<string>> table = [];
+
+        bool result = ConditionEvaluator.EvaluateConditionCollectingConditionedProperties(
+            condition,
+            ParserOptions.AllowProperties,
+            CreateExpander(FileSystems.Default),
+            ExpanderOptions.ExpandProperties,
+            table,
+            env.DefaultTestDirectory.Path,
+            ElementLocation.Empty,
+            FileSystems.Default,
+            loggingContext: null);
+
+        // A function call never evaluates to empty, so it's never equal to ''.
+        result.ShouldBe(expected);
+        table.ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData("'' == ''", 0)]
     [InlineData("'fixed' == 'fixed'", 0)]
