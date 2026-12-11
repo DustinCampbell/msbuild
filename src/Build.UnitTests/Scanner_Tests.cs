@@ -589,6 +589,34 @@ namespace Microsoft.Build.UnitTests
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.RightParenthesis));
         }
 
+        [Fact]
+        public void KnownFunctionNameTokens()
+        {
+            // Exists and HasTrailingSlash are matched without regard to case and return shared tokens.
+            AssertFirstToken("Exists('a')", Token.Exists);
+            AssertFirstToken("EXISTS ('a')", Token.Exists);
+            AssertFirstToken("HasTrailingSlash('a')", Token.HasTrailingSlash);
+            AssertFirstToken("hastrailingslash ('a')", Token.HasTrailingSlash);
+
+            // Other names followed by '(' are Function tokens with the name as written.
+            Scanner scanner = new("ExistsX('a')", ParserOptions.AllowAll);
+            scanner.Advance().ShouldBeTrue();
+            scanner.CurrentToken.Kind.ShouldBe(TokenKind.Function);
+            scanner.CurrentToken.Text.ShouldBe("ExistsX");
+
+            // Without '(', a function name is just a simple string.
+            scanner = new("Exists", ParserOptions.AllowAll);
+            scanner.Advance().ShouldBeTrue();
+            scanner.CurrentToken.Kind.ShouldBe(TokenKind.String);
+
+            static void AssertFirstToken(string expression, Token expected)
+            {
+                Scanner scanner = new(expression, ParserOptions.AllowAll);
+                scanner.Advance().ShouldBeTrue();
+                scanner.CurrentToken.ShouldBeSameAs(expected);
+            }
+        }
+
         /// <summary>
         /// </summary>
         [Fact]

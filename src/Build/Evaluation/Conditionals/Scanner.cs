@@ -1,9 +1,7 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#if !NET
 using System;
-#endif
 using System.Diagnostics;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Shared;
@@ -34,9 +32,10 @@ namespace Microsoft.Build.Evaluation;
 ///   function-name  = simple-string, followed by optional whitespace and "("
 ///  </code>
 ///  <para>
-///   Keywords are matched without regard to case, and they don't need surrounding whitespace. Numbers aren't validated
-///   here, so malformed numbers such as <c>1.2.3</c> still become number tokens. The <see cref="ParserOptions"/> passed
-///   to the constructor decide whether item lists and item metadata are allowed.
+///   Keywords and the <c>Exists</c> and <c>HasTrailingSlash</c> function names are matched without regard to case,
+///   and keywords don't need surrounding whitespace. Numbers aren't validated here, so malformed numbers such as
+///   <c>1.2.3</c> still become number tokens. The <see cref="ParserOptions"/> passed to the constructor decide whether
+///   item lists and item metadata are allowed.
 ///  </para>
 ///  <para>
 ///   When the input is malformed, <see cref="Advance"/> returns <see langword="false"/>, and <see cref="ErrorResource"/>,
@@ -852,8 +851,9 @@ internal sealed class Scanner
     ///  Reads a simple string, function name, or <c>and</c>/<c>or</c> keyword starting at the current position.
     /// </summary>
     /// <returns>
-    ///  <see cref="Token.And"/> or <see cref="Token.Or"/> for a keyword, a <see cref="TokenKind.Function"/> token
-    ///  when the name is followed by <c>(</c>, or a <see cref="TokenKind.String"/> token otherwise.
+    ///  <see cref="Token.And"/> or <see cref="Token.Or"/> for a keyword; the token from
+    ///  <see cref="CreateFunctionToken"/> when the name is followed by <c>(</c>; otherwise, a
+    ///  <see cref="TokenKind.String"/> token.
     /// </returns>
     /// <remarks>
     ///  Keywords are matched without regard to case. Spaces aren't required around them, so
@@ -874,7 +874,9 @@ internal sealed class Scanner
 
         int length = _position - start;
 
-        // The whole simple string must be the keyword, so "andx" is a simple string, not "and" followed by "x".
+        // Checking ASCII characters directly matches the same strings as an OrdinalIgnoreCase comparison, which never
+        // matches a non-ASCII character to an ASCII letter. The whole simple string must be the keyword, so "andx" is a
+        // simple string, not "and" followed by "x".
         if (length == 3
             && _text[start] is 'a' or 'A'
             && _text[start + 1] is 'n' or 'N'
@@ -890,15 +892,45 @@ internal sealed class Scanner
             return Token.Or;
         }
 
-        int end = _position;
-
         // A name followed by '(' is a function call, even with whitespace in between, as in "Exists ('a')". The '(' is
         // left for the next token.
         SkipWhiteSpace();
 
         return _position < _text.Length && _text[_position] == '('
-            ? Token.Function(_text.Substring(start, end - start))
-            : Token.String(_text.Substring(start, end - start));
+            ? CreateFunctionToken(start, length)
+            : Token.String(_text.Substring(start, length));
+    }
+
+    /// <summary>
+    ///  Creates the token for a function name that's followed by <c>(</c>.
+    /// </summary>
+    /// <param name="start">The position of the function name in the condition.</param>
+    /// <param name="length">The length of the function name.</param>
+    /// <returns>
+    ///  <see cref="Token.Exists"/> or <see cref="Token.HasTrailingSlash"/> for those function names, matched without
+    ///  regard to case; otherwise, a <see cref="TokenKind.Function"/> token with the name as written.
+    /// </returns>
+    private Token CreateFunctionToken(int start, int length)
+    {
+        Debug.Assert(_text[_position] == '(', "Expected '(' after the function name.");
+
+        // These names are too long to check character by character, as "and" and "or" are, so compare them with
+        // OrdinalIgnoreCase instead. Checking the first character avoids the call for most other names.
+        if (length == 6
+            && _text[start] is 'e' or 'E'
+            && string.Compare(_text, start, "Exists", 0, 6, StringComparison.OrdinalIgnoreCase) == 0)
+        {
+            return Token.Exists;
+        }
+
+        if (length == 16
+            && _text[start] is 'h' or 'H'
+            && string.Compare(_text, start, "HasTrailingSlash", 0, 16, StringComparison.OrdinalIgnoreCase) == 0)
+        {
+            return Token.HasTrailingSlash;
+        }
+
+        return Token.Function(_text.Substring(start, length));
     }
 
     /// <summary>

@@ -73,6 +73,9 @@ internal enum TokenKind
     /// </summary>
     Not,
 
+    // The kinds from Property through ItemMetadata are the tokens that can be a function argument. Keep them together,
+    // since TokenKindExtensions.IsArgument checks them as a range.
+
     /// <summary>
     ///  A property reference, such as <c>$(Configuration)</c>.
     /// </summary>
@@ -107,7 +110,17 @@ internal enum TokenKind
     ItemMetadata,
 
     /// <summary>
-    ///  A function name followed by <c>(</c>, such as <c>Exists</c> in <c>Exists('a.txt')</c>.
+    ///  The name of the <c>Exists</c> function followed by <c>(</c>, matched without regard to case.
+    /// </summary>
+    Exists,
+
+    /// <summary>
+    ///  The name of the <c>HasTrailingSlash</c> function followed by <c>(</c>, matched without regard to case.
+    /// </summary>
+    HasTrailingSlash,
+
+    /// <summary>
+    ///  The name of any other function followed by <c>(</c>, such as <c>Foo</c> in <c>Foo('a.txt')</c>.
     /// </summary>
     Function,
 

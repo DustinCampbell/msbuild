@@ -134,6 +134,34 @@ namespace Microsoft.Build.UnitTests
             tree = p.Parse("SimpleFunctionCall( $(property), 1234, abcd, 'abcd efgh' )", ParserOptions.AllowAll, _elementLocation);
         }
 
+        [Theory]
+        [InlineData("Exists('a')", typeof(ExistsFunctionCallNode))]
+        [InlineData("EXISTS ('a')", typeof(ExistsFunctionCallNode))]
+        [InlineData("exists()", typeof(InvalidArgCountFunctionCallNode))]
+        [InlineData("HasTrailingSlash('a')", typeof(HasTrailingSlashFunctionCallNode))]
+        [InlineData("hastrailingslash('a', 'b')", typeof(InvalidArgCountFunctionCallNode))]
+        [InlineData("Exist('a')", typeof(UnknownFunctionCallNode))]
+        [InlineData("ExistsX('a')", typeof(UnknownFunctionCallNode))]
+        public void FunctionCallNodeTypeDependsOnNameAndArgCount(string expression, Type expectedType)
+        {
+            ParsedCondition tree = new Parser().Parse(expression, ParserOptions.AllowAll, _elementLocation);
+
+            tree.Root.ShouldBeOfType(expectedType);
+        }
+
+        [Fact]
+        public void IsArgumentMatchesArgumentTokenKinds()
+        {
+            TokenKind[] argumentKinds = Enum.GetValues(typeof(TokenKind))
+                .Cast<TokenKind>()
+                .Where(kind => kind.IsArgument())
+                .ToArray();
+
+            argumentKinds.ShouldBe(
+                [TokenKind.String, TokenKind.ExpandableString, TokenKind.Property, TokenKind.ItemMetadata, TokenKind.ItemList, TokenKind.Numeric],
+                ignoreOrder: true);
+        }
+
         [Fact]
         public void ItemListParseTest()
         {
