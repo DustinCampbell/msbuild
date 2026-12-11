@@ -77,6 +77,17 @@ internal sealed class Token
     public static readonly Token Not = new(TokenKind.Not, "!");
 
     /// <summary>
+    ///  The <see cref="TokenKind.Exists"/> token. Its text is always <c>Exists</c>, whatever the case in the condition.
+    /// </summary>
+    public static readonly Token Exists = new(TokenKind.Exists, "Exists");
+
+    /// <summary>
+    ///  The <see cref="TokenKind.HasTrailingSlash"/> token. Its text is always <c>HasTrailingSlash</c>, whatever the
+    ///  case in the condition.
+    /// </summary>
+    public static readonly Token HasTrailingSlash = new(TokenKind.HasTrailingSlash, "HasTrailingSlash");
+
+    /// <summary>
     ///  The <see cref="TokenKind.EndOfInput"/> token, which marks the end of the condition. Its text is empty.
     /// </summary>
     public static readonly Token EndOfInput = new(TokenKind.EndOfInput, string.Empty);
@@ -112,7 +123,7 @@ internal sealed class Token
         => new(TokenKind.ItemMetadata, text);
 
     /// <summary>
-    ///  Creates a <see cref="TokenKind.Function"/> token, such as <c>Exists</c> in <c>Exists('a.txt')</c>.
+    ///  Creates a <see cref="TokenKind.Function"/> token, such as <c>Foo</c> in <c>Foo('a.txt')</c>.
     /// </summary>
     /// <param name="text">The function name.</param>
     /// <returns>

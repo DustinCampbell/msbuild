@@ -1,7 +1,6 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Microsoft.Build.BackEnd.Logging;
@@ -34,7 +33,7 @@ namespace Microsoft.Build.Evaluation;
 ///                         | "(" or-expression ")"
 ///                         | "!" operand
 ///   function-call         = function-name "(" [ argument ] { "," [ argument ] } ")" ; FunctionCall
-///   argument              = quoted-string | simple-string | number                  ; Argument
+///   argument              = quoted-string | simple-string | number                  ; Argument, ArgumentText
 ///                         | property | item-metadata | item-list
 ///  </code>
 ///  <para>
@@ -44,8 +43,7 @@ namespace Microsoft.Build.Evaluation;
 ///  </para>
 ///  <para>
 ///   Function arguments are limited to <c>argument</c>, so they can't be function calls, comparisons, or
-///   expressions in parentheses. An empty argument, as in <c>Foo(a, )</c>, adds a <see langword="null"/> entry to
-///   the argument list.
+///   expressions in parentheses. Empty arguments, as in <c>Foo(a, )</c>, are allowed and counted.
 ///  </para>
 ///  <para>
 ///   When <c>and</c> and <c>or</c> are mixed at the same level without parentheses, as in <c>a or b and c</c>,
@@ -282,6 +280,8 @@ internal sealed class Parser
         Token current = _scanner.CurrentToken;
         switch (current.Kind)
         {
+            case TokenKind.Exists:
+            case TokenKind.HasTrailingSlash:
             case TokenKind.Function:
                 return FunctionCall(current);
 
@@ -312,15 +312,19 @@ internal sealed class Parser
     /// <summary>
     ///  Parses a <c>function-call</c>: a function name, then its arguments in parentheses, separated by commas.
     /// </summary>
-    /// <param name="name">The <see cref="TokenKind.Function"/> token for the function name, which is the current token.</param>
+    /// <param name="name">
+    ///  The <see cref="TokenKind.Exists"/>, <see cref="TokenKind.HasTrailingSlash"/>, or <see cref="TokenKind.Function"/>
+    ///  token for the function name, which is the current token.
+    /// </param>
     /// <returns>
-    ///  The node for the function call. An empty argument, as in <c>Foo(a, )</c>, adds a <see langword="null"/>
-    ///  entry to its argument list.
+    ///  The node for the function call. <c>Exists</c> and <c>HasTrailingSlash</c> calls with exactly one argument keep
+    ///  the argument's text, and calls with any other number of arguments keep the count, for the error reported on
+    ///  evaluation. Calls to other functions keep only the name.
     /// </returns>
     /// <exception cref="InvalidProjectFileException">
     ///  The arguments aren't followed by a closing parenthesis, or the scanner reported an error.
     /// </exception>
-    private FunctionCallExpressionNode FunctionCall(Token name)
+    private FunctionCallNode FunctionCall(Token name)
     {
         // Move past the function name.
         AdvanceOrThrow();
@@ -328,23 +332,69 @@ internal sealed class Parser
         // TryConsume() moves past the '(' as well as checking it, so call it outside the assertion
         bool hasLeftParenthesis = TryConsume(TokenKind.LeftParenthesis);
 
-        // The scanner only creates a Function token when '(' comes next
+        // The scanner only creates a function name token when '(' comes next
         Assumed.True(hasLeftParenthesis, "A function token must be followed by a left parenthesis.");
 
-        var arglist = new List<ExpressionNode?>();
+        string? firstArgument = null;
+        int argumentCount = 0;
 
-        // Add each argument, including empty ones, until there are no more commas.
+        // Count each argument, including empty ones, until there are no more commas. Only the first one's text is kept.
         if (!_scanner.IsNext(TokenKind.RightParenthesis))
         {
             do
             {
-                arglist.Add(Argument());
+                string? argument = ArgumentText();
+
+                if (argumentCount == 0)
+                {
+                    firstArgument = argument;
+                }
+
+                argumentCount++;
             }
             while (TryConsume(TokenKind.Comma));
         }
 
         Expect(TokenKind.RightParenthesis);
-        return new FunctionCallExpressionNode(name.Text, arglist);
+
+        // When there's exactly one argument, it's never empty, since Foo() has no arguments, Foo(,) has two, and Foo(!)
+        // doesn't parse. So firstArgument isn't null in the single-argument cases below.
+        return name.Kind switch
+        {
+            TokenKind.Exists => argumentCount == 1
+                ? new ExistsFunctionCallNode(firstArgument!)
+                : new InvalidArgCountFunctionCallNode(argumentCount, expectedCount: 1),
+
+            TokenKind.HasTrailingSlash => argumentCount == 1
+                ? new HasTrailingSlashFunctionCallNode(firstArgument!)
+                : new InvalidArgCountFunctionCallNode(argumentCount, expectedCount: 1),
+
+            _ => new UnknownFunctionCallNode(name.Text),
+        };
+    }
+
+    /// <summary>
+    ///  Parses a function call's <c>argument</c>, if the current token is one, and returns its text.
+    /// </summary>
+    /// <returns>
+    ///  The text of the argument; or <see langword="null"/> if the current token isn't an argument, in which case the
+    ///  token is left for the caller.
+    /// </returns>
+    /// <remarks>
+    ///  This accepts the same tokens as <see cref="Argument"/>, but doesn't create a node, since function calls only
+    ///  use the argument's unexpanded text.
+    /// </remarks>
+    private string? ArgumentText()
+    {
+        Token current = _scanner.CurrentToken;
+
+        if (!current.Kind.IsArgument())
+        {
+            return null;
+        }
+
+        AdvanceOrThrow();
+        return current.Text;
     }
 
     /// <summary>
