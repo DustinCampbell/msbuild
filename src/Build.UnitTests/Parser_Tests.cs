@@ -158,8 +158,27 @@ namespace Microsoft.Build.UnitTests
                 .ToArray();
 
             argumentKinds.ShouldBe(
-                [TokenKind.String, TokenKind.ExpandableString, TokenKind.Property, TokenKind.ItemMetadata, TokenKind.ItemList, TokenKind.Numeric],
+                [
+                    TokenKind.String, TokenKind.ExpandableString, TokenKind.Property, TokenKind.ItemMetadata, TokenKind.ItemList,
+                    TokenKind.Numeric, TokenKind.Truthy, TokenKind.Falsy,
+                ],
                 ignoreOrder: true);
+        }
+
+        [Theory]
+        [InlineData("true", true)]
+        [InlineData("Yes", true)]
+        [InlineData("OFF", false)]
+        [InlineData("no", false)]
+        public void BooleanKeywordParsesToBooleanLiteral(string expression, bool expectedValue)
+        {
+            ParsedCondition tree = new Parser().Parse(expression, ParserOptions.AllowAll, _elementLocation);
+
+            // A boolean literal never reads the evaluation state, so none is needed.
+            BooleanLiteralExpressionNode node = tree.Root.ShouldBeOfType<BooleanLiteralExpressionNode>();
+            node.TryBoolEvaluate(null, out bool value).ShouldBeTrue();
+            value.ShouldBe(expectedValue);
+            node.GetUnexpandedValue(null).ShouldBe(expression);
         }
 
         [Fact]
