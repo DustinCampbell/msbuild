@@ -13,8 +13,8 @@ internal static class TokenKindExtensions
     /// </summary>
     /// <param name="kind">The token kind to check.</param>
     /// <returns>
-    ///  <see langword="true"/> if <paramref name="kind"/> is a string, number, property, item metadata, or item list
-    ///  token; otherwise, <see langword="false"/>.
+    ///  <see langword="true"/> if <paramref name="kind"/> is a string, number, boolean keyword, property, item metadata,
+    ///  or item list token; otherwise, <see langword="false"/>.
     /// </returns>
     /// <remarks>
     ///  The argument kinds are contiguous in <see cref="TokenKind"/>, from <see cref="TokenKind.Property"/> through

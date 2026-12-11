@@ -617,6 +617,56 @@ namespace Microsoft.Build.UnitTests
             }
         }
 
+        [Theory]
+        [InlineData("true", true)]
+        [InlineData("True", true)]
+        [InlineData("TRUE", true)]
+        [InlineData("on", true)]
+        [InlineData("On", true)]
+        [InlineData("yes", true)]
+        [InlineData("YES", true)]
+        [InlineData("false", false)]
+        [InlineData("False", false)]
+        [InlineData("off", false)]
+        [InlineData("OFF", false)]
+        [InlineData("no", false)]
+        [InlineData("No", false)]
+        public void BooleanKeywordTokens(string expression, bool isTruthy)
+        {
+            Scanner scanner = new(expression, ParserOptions.AllowAll);
+            scanner.Advance().ShouldBeTrue();
+
+            // The token keeps the keyword as written.
+            scanner.CurrentToken.Kind.ShouldBe(isTruthy ? TokenKind.Truthy : TokenKind.Falsy);
+            scanner.CurrentToken.Text.ShouldBe(expression);
+        }
+
+        [Theory]
+        [InlineData("truex")]
+        [InlineData("tru")]
+        [InlineData("o")]
+        [InlineData("onn")]
+        [InlineData("yess")]
+        [InlineData("nope")]
+        [InlineData("'true'")]
+        public void NonBooleanKeywordStringTokens(string expression)
+        {
+            Scanner scanner = new(expression, ParserOptions.AllowAll);
+            scanner.Advance().ShouldBeTrue();
+
+            scanner.CurrentToken.Kind.ShouldBe(TokenKind.String);
+        }
+
+        [Fact]
+        public void BooleanKeywordFollowedByParenthesisIsFunction()
+        {
+            Scanner scanner = new("true('a')", ParserOptions.AllowAll);
+            scanner.Advance().ShouldBeTrue();
+
+            scanner.CurrentToken.Kind.ShouldBe(TokenKind.Function);
+            scanner.CurrentToken.Text.ShouldBe("true");
+        }
+
         /// <summary>
         /// </summary>
         [Fact]
@@ -667,7 +717,7 @@ namespace Microsoft.Build.UnitTests
             scanner.Advance();
             Assert.True(scanner.IsNext(TokenKind.NotEqualTo));
             scanner.Advance();
-            Assert.True(scanner.IsNext(TokenKind.String));
+            Assert.True(scanner.IsNext(TokenKind.Truthy));
             scanner.Advance();
             Assert.True(scanner.IsNext(TokenKind.EndOfInput));
 
@@ -705,9 +755,9 @@ namespace Microsoft.Build.UnitTests
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.GreaterThan));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.String));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.LessThanOrEqualTo));
-            Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.String));
+            Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Falsy));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.GreaterThanOrEqualTo));
-            Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.String));
+            Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Truthy));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.EqualTo));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Numeric));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.NotEqualTo));
@@ -723,9 +773,9 @@ namespace Microsoft.Build.UnitTests
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.GreaterThan));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.String));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.LessThanOrEqualTo));
-            Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.String));
+            Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Falsy));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.GreaterThanOrEqualTo));
-            Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.String));
+            Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Truthy));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.EqualTo));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Numeric));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.NotEqualTo));

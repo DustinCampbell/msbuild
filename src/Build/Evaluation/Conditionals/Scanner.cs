@@ -32,10 +32,11 @@ namespace Microsoft.Build.Evaluation;
 ///   function-name  = simple-string, followed by optional whitespace and "("
 ///  </code>
 ///  <para>
-///   Keywords and the <c>Exists</c> and <c>HasTrailingSlash</c> function names are matched without regard to case,
-///   and keywords don't need surrounding whitespace. Numbers aren't validated here, so malformed numbers such as
-///   <c>1.2.3</c> still become number tokens. The <see cref="ParserOptions"/> passed to the constructor decide whether
-///   item lists and item metadata are allowed.
+///   Keywords, the boolean keywords <c>true</c>, <c>false</c>, <c>on</c>, <c>off</c>, <c>yes</c>, and <c>no</c>, and the
+///   <c>Exists</c> and <c>HasTrailingSlash</c> function names are matched without regard to case, and keywords don't
+///   need surrounding whitespace. Numbers aren't validated here, so malformed numbers such as <c>1.2.3</c> still become
+///   number tokens. The <see cref="ParserOptions"/> passed to the constructor decide whether item lists and item
+///   metadata are allowed.
 ///  </para>
 ///  <para>
 ///   When the input is malformed, <see cref="Advance"/> returns <see langword="false"/>, and <see cref="ErrorResource"/>,
@@ -852,8 +853,8 @@ internal sealed class Scanner
     /// </summary>
     /// <returns>
     ///  <see cref="Token.And"/> or <see cref="Token.Or"/> for a keyword; the token from
-    ///  <see cref="CreateFunctionToken"/> when the name is followed by <c>(</c>; otherwise, a
-    ///  <see cref="TokenKind.String"/> token.
+    ///  <see cref="CreateFunctionToken"/> when the name is followed by <c>(</c>; otherwise, the token from
+    ///  <see cref="CreateSimpleStringToken"/>.
     /// </returns>
     /// <remarks>
     ///  Keywords are matched without regard to case. Spaces aren't required around them, so
@@ -898,7 +899,62 @@ internal sealed class Scanner
 
         return _position < _text.Length && _text[_position] == '('
             ? CreateFunctionToken(start, length)
-            : Token.String(_text.Substring(start, length));
+            : CreateSimpleStringToken(start, length);
+    }
+
+    /// <summary>
+    ///  Creates the token for a simple string that isn't an <c>and</c>/<c>or</c> keyword or a function name.
+    /// </summary>
+    /// <param name="start">The position of the simple string in the condition.</param>
+    /// <param name="length">The length of the simple string.</param>
+    /// <returns>
+    ///  A <see cref="TokenKind.Truthy"/> token for <c>true</c>, <c>on</c>, or <c>yes</c>; a
+    ///  <see cref="TokenKind.Falsy"/> token for <c>false</c>, <c>off</c>, or <c>no</c>; otherwise, a
+    ///  <see cref="TokenKind.String"/> token. Keywords are matched without regard to case, and the token's text is the
+    ///  simple string as written.
+    /// </returns>
+    private Token CreateSimpleStringToken(int start, int length)
+    {
+        // Like "and" and "or", checking ASCII characters directly matches the same strings as an OrdinalIgnoreCase
+        // comparison.
+        TokenKind kind = length switch
+        {
+            2 when _text[start] is 'o' or 'O'
+                && _text[start + 1] is 'n' or 'N' => TokenKind.Truthy,
+
+            2 when _text[start] is 'n' or 'N'
+                && _text[start + 1] is 'o' or 'O' => TokenKind.Falsy,
+
+            3 when _text[start] is 'y' or 'Y'
+                && _text[start + 1] is 'e' or 'E'
+                && _text[start + 2] is 's' or 'S' => TokenKind.Truthy,
+
+            3 when _text[start] is 'o' or 'O'
+                && _text[start + 1] is 'f' or 'F'
+                && _text[start + 2] is 'f' or 'F' => TokenKind.Falsy,
+
+            4 when _text[start] is 't' or 'T'
+                && _text[start + 1] is 'r' or 'R'
+                && _text[start + 2] is 'u' or 'U'
+                && _text[start + 3] is 'e' or 'E' => TokenKind.Truthy,
+
+            5 when _text[start] is 'f' or 'F'
+                && _text[start + 1] is 'a' or 'A'
+                && _text[start + 2] is 'l' or 'L'
+                && _text[start + 3] is 's' or 'S'
+                && _text[start + 4] is 'e' or 'E' => TokenKind.Falsy,
+
+            _ => TokenKind.String,
+        };
+
+        string text = _text.Substring(start, length);
+
+        return kind switch
+        {
+            TokenKind.Truthy => Token.Truthy(text),
+            TokenKind.Falsy => Token.Falsy(text),
+            _ => Token.String(text),
+        };
     }
 
     /// <summary>

@@ -9,13 +9,13 @@ using Microsoft.Build.Shared;
 namespace Microsoft.Build.Evaluation;
 
 /// <summary>
-///  A string that needs no expansion: a quoted string such as <c>'Debug'</c>, or an unquoted simple string such as
-///  <c>true</c>.
+///  A string that needs no expansion: a quoted string such as <c>'Debug'</c>, or an unquoted simple string that isn't a
+///  boolean keyword, such as <c>Debug</c>.
 /// </summary>
 /// <param name="value">The text of the string, without quotes.</param>
 /// <remarks>
-///  The string is converted to a boolean, number, or version as each comparison needs. It never reads or writes the
-///  evaluation state.
+///  The string is converted to a boolean, number, or version as each comparison needs. A quoted string can still be a
+///  boolean, such as <c>'true'</c>. It never reads or writes the evaluation state.
 /// </remarks>
 [DebuggerDisplay("{DebuggerDisplay,nq}")]
 internal sealed class StringLiteralExpressionNode(string value) : ExpressionNode

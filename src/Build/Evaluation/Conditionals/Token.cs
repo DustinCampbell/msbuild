@@ -143,7 +143,27 @@ internal sealed class Token
         => new(TokenKind.Numeric, text);
 
     /// <summary>
-    ///  Creates a <see cref="TokenKind.String"/> token, such as <c>'Debug'</c> or <c>true</c>.
+    ///  Creates a <see cref="TokenKind.Truthy"/> token, such as <c>true</c> or <c>Yes</c>.
+    /// </summary>
+    /// <param name="text">The keyword, as written in the condition.</param>
+    /// <returns>
+    ///  A new <see cref="TokenKind.Truthy"/> token.
+    /// </returns>
+    public static Token Truthy(string text)
+        => new(TokenKind.Truthy, text);
+
+    /// <summary>
+    ///  Creates a <see cref="TokenKind.Falsy"/> token, such as <c>false</c> or <c>Off</c>.
+    /// </summary>
+    /// <param name="text">The keyword, as written in the condition.</param>
+    /// <returns>
+    ///  A new <see cref="TokenKind.Falsy"/> token.
+    /// </returns>
+    public static Token Falsy(string text)
+        => new(TokenKind.Falsy, text);
+
+    /// <summary>
+    ///  Creates a <see cref="TokenKind.String"/> token, such as <c>'Debug'</c> or <c>Debug</c>.
     /// </summary>
     /// <param name="text">The text of the string, without quotes.</param>
     /// <returns>

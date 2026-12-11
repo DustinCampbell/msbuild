@@ -82,8 +82,8 @@ internal enum TokenKind
     Property,
 
     /// <summary>
-    ///  A string that doesn't need expansion: a quoted string, such as <c>'Debug'</c>, or an unquoted simple string,
-    ///  such as <c>true</c>.
+    ///  A string that doesn't need expansion: a quoted string, such as <c>'Debug'</c>, or an unquoted simple string that
+    ///  isn't a boolean keyword, such as <c>Debug</c>.
     /// </summary>
     String,
 
@@ -98,6 +98,18 @@ internal enum TokenKind
     ///  A decimal or hex number, such as <c>1.5</c> or <c>0x1F</c>.
     /// </summary>
     Numeric,
+
+    /// <summary>
+    ///  An unquoted boolean keyword that means true: <c>true</c>, <c>on</c>, or <c>yes</c>, matched without regard to
+    ///  case.
+    /// </summary>
+    Truthy,
+
+    /// <summary>
+    ///  An unquoted boolean keyword that means false: <c>false</c>, <c>off</c>, or <c>no</c>, matched without regard to
+    ///  case.
+    /// </summary>
+    Falsy,
 
     /// <summary>
     ///  An item list reference, such as <c>@(Compile)</c>.

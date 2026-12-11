@@ -267,7 +267,7 @@ internal sealed class Parser
     /// <exception cref="InvalidProjectFileException">The current token can't start an operand.</exception>
     private ExpressionNode Operand()
     {
-        // Checks for the String, ExpandableString, Numeric, Property, ItemMetadata, and ItemList token kinds.
+        // Checks for the String, ExpandableString, Numeric, Truthy, Falsy, Property, ItemMetadata, and ItemList token kinds.
         ExpressionNode? arg = Argument();
 
         // If it's one of those, return it.
@@ -398,12 +398,12 @@ internal sealed class Parser
     }
 
     /// <summary>
-    ///  Parses an <c>argument</c>, if the current token is one: a string, a number, or a property, item metadata, or
-    ///  item list reference.
+    ///  Parses an <c>argument</c>, if the current token is one: a string, a number, a boolean keyword, or a property,
+    ///  item metadata, or item list reference.
     /// </summary>
     /// <returns>
-    ///  A string or number node; or <see langword="null"/> if the current token isn't an argument, in which case
-    ///  the token is left for the caller.
+    ///  A string, number, or boolean node; or <see langword="null"/> if the current token isn't an argument, in which
+    ///  case the token is left for the caller.
     /// </returns>
     private ExpressionNode? Argument()
     {
@@ -418,6 +418,8 @@ internal sealed class Parser
             TokenKind.ItemMetadata => CreateExpandableStringNode(current.Text),
             TokenKind.ItemList => CreateExpandableStringNode(current.Text),
             TokenKind.Numeric => new NumericLiteralExpressionNode(current.Text),
+            TokenKind.Truthy => new BooleanLiteralExpressionNode(current.Text, value: true),
+            TokenKind.Falsy => new BooleanLiteralExpressionNode(current.Text, value: false),
             _ => null,
         };
 
