@@ -4,52 +4,65 @@
 using System.Diagnostics;
 using Microsoft.Build.Internal;
 
-namespace Microsoft.Build.Evaluation
+namespace Microsoft.Build.Evaluation;
+
+/// <summary>
+///  The <c>!</c> operation, which negates a boolean operand.
+/// </summary>
+/// <remarks>
+///  This doesn't update the conditioned properties table.
+/// </remarks>
+[DebuggerDisplay("{DebuggerDisplay,nq}")]
+internal sealed class NotExpressionNode : BooleanExpressionNode
 {
     /// <summary>
-    /// Performs logical NOT on left child
-    /// Does not update conditioned properties table
+    ///  Gets or sets the operand to negate. The parser always sets it.
     /// </summary>
-    [DebuggerDisplay("{DebuggerDisplay,nq}")]
-    internal sealed class NotExpressionNode : OperatorExpressionNode
+    internal ExpressionNode Operand { get; set; } = null!;
+
+    /// <inheritdoc/>
+    /// <exception cref="Exceptions.InvalidProjectFileException">The operand doesn't evaluate to a boolean.</exception>
+    protected override bool BoolEvaluate(ConditionEvaluator.IConditionEvaluationState state)
     {
-        /// <summary>
-        /// Evaluate as boolean
-        /// </summary>
-        internal override bool BoolEvaluate(ConditionEvaluator.IConditionEvaluationState state)
+        if (!Operand.TryBoolEvaluate(state, out bool boolValue))
         {
-            if (!LeftChild.TryBoolEvaluate(state, out bool boolValue))
-            {
-                ProjectErrorUtilities.ThrowInvalidProject(
-                    state.ElementLocation,
-                    "ExpressionDoesNotEvaluateToBoolean",
-                    LeftChild.GetUnexpandedValue(state),
-                    LeftChild.GetExpandedValue(state),
-                    state.Condition);
-            }
-
-            return !boolValue;
+            ProjectErrorUtilities.ThrowInvalidProject(
+                state.ElementLocation,
+                "ExpressionDoesNotEvaluateToBoolean",
+                Operand.GetUnexpandedValue(state),
+                Operand.GetExpandedValue(state),
+                state.Condition);
         }
 
-        /// <summary>
-        /// Returns unexpanded value with '!' prepended. Useful for error messages.
-        /// </summary>
-        internal override string GetUnexpandedValue(ConditionEvaluator.IConditionEvaluationState state)
-        {
-            return "!" + LeftChild.GetUnexpandedValue(state);
-        }
-
-        /// <inheritdoc cref="GenericExpressionNode"/>
-        internal override bool IsUnexpandedValueEmpty() => false;
-
-        /// <summary>
-        /// Returns expanded value with '!' prepended. Useful for error messages.
-        /// </summary>
-        internal override string GetExpandedValue(ConditionEvaluator.IConditionEvaluationState state)
-        {
-            return "!" + LeftChild.GetExpandedValue(state);
-        }
-
-        internal override string DebuggerDisplay => $"(not {LeftChild.DebuggerDisplay})";
+        return !boolValue;
     }
+
+    /// <summary>
+    ///  Gets the operand's expanded value with <c>!</c> in front, for use in error messages.
+    /// </summary>
+    /// <param name="state">The state of the current condition evaluation.</param>
+    /// <returns>
+    ///  The operand's expanded value with <c>!</c> in front.
+    /// </returns>
+    internal override string GetExpandedValue(ConditionEvaluator.IConditionEvaluationState state)
+        => $"!{Operand.GetExpandedValue(state)}";
+
+    /// <summary>
+    ///  Gets the operand's unexpanded value with <c>!</c> in front, for use in error messages.
+    /// </summary>
+    /// <param name="state">The state of the current condition evaluation.</param>
+    /// <returns>
+    ///  The operand's unexpanded value with <c>!</c> in front.
+    /// </returns>
+    internal override string GetUnexpandedValue(ConditionEvaluator.IConditionEvaluationState state)
+        => $"!{Operand.GetUnexpandedValue(state)}";
+
+    /// <inheritdoc/>
+    /// <remarks>
+    ///  This is never empty, since the value always starts with <c>!</c>.
+    /// </remarks>
+    internal override bool IsUnexpandedValueEmpty()
+        => false;
+
+    internal override string DebuggerDisplay => $"(not {Operand.DebuggerDisplay})";
 }

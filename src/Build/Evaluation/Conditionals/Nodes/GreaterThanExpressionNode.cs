@@ -4,61 +4,55 @@
 using System;
 using System.Diagnostics;
 
-namespace Microsoft.Build.Evaluation
+namespace Microsoft.Build.Evaluation;
+
+/// <summary>
+///  The <c>&gt;</c> comparison.
+/// </summary>
+[DebuggerDisplay("{DebuggerDisplay,nq}")]
+internal sealed class GreaterThanExpressionNode : RelationalExpressionNode
 {
-    /// <summary>
-    /// Compares for left > right
-    /// </summary>
-    [DebuggerDisplay("{DebuggerDisplay,nq}")]
-    internal sealed class GreaterThanExpressionNode : NumericComparisonExpressionNode
-    {
-        /// <summary>
-        /// Compare numerically
-        /// </summary>
-        protected override bool Compare(double left, double right)
-        {
-            return left > right;
-        }
+    /// <inheritdoc/>
+    /// <returns>
+    ///  <see langword="true"/> if <paramref name="left"/> is greater than <paramref name="right"/>; otherwise,
+    ///  <see langword="false"/>.
+    /// </returns>
+    protected override bool Compare(double left, double right)
+        => left > right;
 
-        /// <summary>
-        /// Compare Versions. This is only intended to compare version formats like "A.B.C.D" which can otherwise not be compared numerically
-        /// </summary>
-        /// <returns></returns>
-        protected override bool Compare(Version left, Version right)
-        {
-            return left > right;
-        }
+    /// <inheritdoc/>
+    /// <returns>
+    ///  <see langword="true"/> if <paramref name="left"/> is greater than <paramref name="right"/>; otherwise,
+    ///  <see langword="false"/>.
+    /// </returns>
+    protected override bool Compare(Version left, Version right)
+        => left > right;
 
-        /// <summary>
-        /// Compare mixed numbers and Versions
-        /// </summary>
-        protected override bool Compare(Version left, double right)
-        {
-            if (left.Major != right)
-            {
-                return left.Major > right;
-            }
+    /// <inheritdoc/>
+    /// <returns>
+    ///  <see langword="true"/> if <paramref name="left"/> is greater than <paramref name="right"/>; otherwise,
+    ///  <see langword="false"/>.
+    /// </returns>
+    /// <remarks>
+    ///  Only the version's major number is compared with the number. When they match, the version is treated as larger,
+    ///  the same way <see cref="Version"/> treats a version with more parts as larger. For example, <c>6.0</c> is
+    ///  greater than <c>6</c>.
+    /// </remarks>
+    protected override bool Compare(Version left, double right)
+        => left.Major >= right;
 
-            // If they have same "major" number, then that means we are comparing something like "6.X.Y.Z" to "6". Version treats the objects with more dots as
-            // "larger" regardless of what those dots are (e.g. 6.0.0.0 > 6 is a true statement)
-            return true;
-        }
+    /// <inheritdoc/>
+    /// <returns>
+    ///  <see langword="true"/> if <paramref name="left"/> is greater than <paramref name="right"/>; otherwise,
+    ///  <see langword="false"/>.
+    /// </returns>
+    /// <remarks>
+    ///  Only the version's major number is compared with the number. When they match, the version is treated as larger,
+    ///  the same way <see cref="Version"/> treats a version with more parts as larger. For example, <c>6</c> is less
+    ///  than <c>6.0</c>.
+    /// </remarks>
+    protected override bool Compare(double left, Version right)
+        => left > right.Major;
 
-        /// <summary>
-        /// Compare mixed numbers and Versions
-        /// </summary>
-        protected override bool Compare(double left, Version right)
-        {
-            if (right.Major != left)
-            {
-                return left > right.Major;
-            }
-
-            // If they have same "major" number, then that means we are comparing something like "6.X.Y.Z" to "6". Version treats the objects with more dots as
-            // "larger" regardless of what those dots are (e.g. 6.0.0.0 > 6 is a true statement)
-            return false;
-        }
-
-        internal override string DebuggerDisplay => $"(> {LeftChild.DebuggerDisplay} {RightChild.DebuggerDisplay})";
-    }
+    internal override string DebuggerDisplay => $"(> {Left.DebuggerDisplay} {Right.DebuggerDisplay})";
 }
