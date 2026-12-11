@@ -131,21 +131,21 @@ internal abstract class EqualityExpressionNode : BinaryExpressionNode
         string? leftUnexpandedValue = Left.GetUnexpandedValue(state);
         string? rightUnexpandedValue = Right.GetUnexpandedValue(state);
 
-        // The expanded value of the other side is null when that side is an operation, such as a function call.
-        if (leftUnexpandedValue is not null)
+        // An operation, such as a function call, has no string value, so there's nothing to record against it.
+        if (leftUnexpandedValue is not null && Right.GetExpandedValue(state) is string rightExpandedValue)
         {
             ConditionEvaluator.UpdateConditionedPropertiesTable(
                 state.ConditionedPropertiesInProject,
                 leftUnexpandedValue,
-                Right.GetExpandedValue(state)!);
+                rightExpandedValue);
         }
 
-        if (rightUnexpandedValue is not null)
+        if (rightUnexpandedValue is not null && Left.GetExpandedValue(state) is string leftExpandedValue)
         {
             ConditionEvaluator.UpdateConditionedPropertiesTable(
                 state.ConditionedPropertiesInProject,
                 rightUnexpandedValue,
-                Left.GetExpandedValue(state)!);
+                leftExpandedValue);
         }
     }
 }
