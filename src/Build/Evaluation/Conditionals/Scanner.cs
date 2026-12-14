@@ -847,27 +847,11 @@ internal sealed class Scanner
 
         // A string that doesn't need expansion might be a boolean, such as 'true' or '!off'. Boolean spellings are
         // 2-6 characters long, so only those lengths are checked.
-        if (expandable)
-        {
-            _currentToken = Token.ExpandableString(text);
-        }
-        else if (text.Length is < 2 or > 6)
-        {
-            _currentToken = Token.String(text);
-        }
-        else if (text[0] == '!')
-        {
-            // A single leading '!' negates the keyword, so "!false" is true. Only one is allowed, so "!!true" is a string.
-            _currentToken = TryGetBooleanKeyword(text, 1, text.Length - 1, out bool negatedValue)
-                ? Token.Boolean(!negatedValue, text)
-                : Token.String(text);
-        }
-        else
-        {
-            _currentToken = TryGetBooleanKeyword(text, 0, text.Length, out bool value)
+        _currentToken = expandable
+            ? Token.ExpandableString(text)
+            : text.Length is >= 2 and <= 6 && TryParseBoolean(text, out bool value)
                 ? Token.Boolean(value, text)
                 : Token.String(text);
-        }
 
         _position++;
         return true;
@@ -940,9 +924,44 @@ internal sealed class Scanner
     {
         string text = _text.Substring(start, length);
 
-        return TryGetBooleanKeyword(text, 0, length, out bool value)
+        // A simple string never starts with '!', so only the plain keywords can match.
+        return TryParseBoolean(text, out bool value)
             ? Token.Boolean(value, text)
             : Token.String(text);
+    }
+
+    /// <summary>
+    ///  Tries to convert a string to a boolean, using MSBuild's boolean spellings.
+    /// </summary>
+    /// <param name="text">The string to convert.</param>
+    /// <param name="value">
+    ///  When this method returns <see langword="true"/>, the value of <paramref name="text"/>; otherwise,
+    ///  <see langword="false"/>.
+    /// </param>
+    /// <returns>
+    ///  <see langword="true"/> if <paramref name="text"/> is a boolean; otherwise, <see langword="false"/>.
+    /// </returns>
+    /// <remarks>
+    ///  <c>true</c>, <c>on</c>, and <c>yes</c> mean true, and <c>false</c>, <c>off</c>, and <c>no</c> mean false, matched
+    ///  without regard to case. A single leading <c>!</c> flips the value, so <c>!false</c> means true, but <c>!!true</c>
+    ///  isn't a boolean. Surrounding whitespace isn't allowed.
+    /// </remarks>
+    internal static bool TryParseBoolean(string text, out bool value)
+    {
+        // A single leading '!' flips the result, so "!false" is true.
+        if (text.Length > 1 && text[0] == '!')
+        {
+            if (TryGetBooleanKeyword(text, 1, text.Length - 1, out bool negatedValue))
+            {
+                value = !negatedValue;
+                return true;
+            }
+
+            value = false;
+            return false;
+        }
+
+        return TryGetBooleanKeyword(text, 0, text.Length, out value);
     }
 
     /// <summary>

@@ -28,7 +28,7 @@ internal sealed class StringLiteralExpressionNode : ExpressionNode
     internal StringLiteralExpressionNode(string value)
     {
         // The scanner makes every boolean string a Truthy or Falsy token, so TryBoolEvaluate can always fail.
-        Debug.Assert(!ConversionUtilities.TryConvertStringToBool(value, out _), "A boolean string should be a BooleanLiteralExpressionNode.");
+        Debug.Assert(!Scanner.TryParseBoolean(value, out _), "A boolean string should be a BooleanLiteralExpressionNode.");
         _value = value;
     }
 

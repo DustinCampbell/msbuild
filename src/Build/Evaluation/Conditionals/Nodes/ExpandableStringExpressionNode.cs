@@ -36,7 +36,7 @@ internal sealed class ExpandableStringExpressionNode(string value, int stateSlot
 
     /// <inheritdoc/>
     internal override bool TryBoolEvaluate(ConditionEvaluator.IConditionEvaluationState state, out bool result)
-        => ConversionUtilities.TryConvertStringToBool(GetExpandedValue(state), out result);
+        => Scanner.TryParseBoolean(GetExpandedValue(state), out result);
 
     /// <inheritdoc/>
     internal override bool TryNumericEvaluate(ConditionEvaluator.IConditionEvaluationState state, out double result)

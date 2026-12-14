@@ -708,6 +708,51 @@ namespace Microsoft.Build.UnitTests
             scanner.CurrentToken.Kind.ShouldBe(TokenKind.ExpandableString);
         }
 
+        [Theory]
+        [InlineData("true", true)]
+        [InlineData("True", true)]
+        [InlineData("TRUE", true)]
+        [InlineData("on", true)]
+        [InlineData("yes", true)]
+        [InlineData("YeS", true)]
+        [InlineData("!false", true)]
+        [InlineData("!Off", true)]
+        [InlineData("!no", true)]
+        [InlineData("false", false)]
+        [InlineData("False", false)]
+        [InlineData("off", false)]
+        [InlineData("OFF", false)]
+        [InlineData("no", false)]
+        [InlineData("!true", false)]
+        [InlineData("!ON", false)]
+        [InlineData("!yes", false)]
+        public void TryParseBooleanAcceptsBooleanStrings(string text, bool expected)
+        {
+            Scanner.TryParseBoolean(text, out bool value).ShouldBeTrue();
+            value.ShouldBe(expected);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData(" ")]
+        [InlineData("!")]
+        [InlineData("!!true")]
+        [InlineData("! true")]
+        [InlineData(" true")]
+        [InlineData("true ")]
+        [InlineData("tru")]
+        [InlineData("truex")]
+        [InlineData("onn")]
+        [InlineData("!nope")]
+        [InlineData("1")]
+        [InlineData("0")]
+        [InlineData("tru\u0435")]
+        public void TryParseBooleanRejectsOtherStrings(string text)
+        {
+            Scanner.TryParseBoolean(text, out bool value).ShouldBeFalse();
+            value.ShouldBeFalse();
+        }
+
         [Fact]
         public void BooleanKeywordFollowedByParenthesisIsFunction()
         {
