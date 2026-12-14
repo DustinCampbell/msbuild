@@ -9,8 +9,10 @@ namespace Microsoft.Build.Evaluation;
 /// <summary>
 ///  The <c>==</c> comparison.
 /// </summary>
+/// <param name="left">The left operand.</param>
+/// <param name="right">The right operand.</param>
 [DebuggerDisplay("{DebuggerDisplay,nq}")]
-internal sealed class EqualsExpressionNode : EqualityExpressionNode
+internal sealed class EqualToExpressionNode(ExpressionNode left, ExpressionNode right) : EqualityExpressionNode(left, right)
 {
     /// <inheritdoc/>
     /// <returns>

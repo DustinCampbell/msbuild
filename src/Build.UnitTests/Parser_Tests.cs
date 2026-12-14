@@ -165,6 +165,22 @@ namespace Microsoft.Build.UnitTests
                 ignoreOrder: true);
         }
 
+        [Fact]
+        public void IsComparisonOperatorMatchesComparisonOperatorTokenKinds()
+        {
+            TokenKind[] comparisonKinds = Enum.GetValues(typeof(TokenKind))
+                .Cast<TokenKind>()
+                .Where(kind => kind.IsComparisonOperator())
+                .ToArray();
+
+            comparisonKinds.ShouldBe(
+                [
+                    TokenKind.LessThan, TokenKind.GreaterThan, TokenKind.LessThanOrEqualTo, TokenKind.GreaterThanOrEqualTo,
+                    TokenKind.EqualTo, TokenKind.NotEqualTo,
+                ],
+                ignoreOrder: true);
+        }
+
         [Theory]
         [InlineData("true", "true", true)]
         [InlineData("Yes", "Yes", true)]

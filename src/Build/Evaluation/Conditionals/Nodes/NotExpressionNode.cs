@@ -9,16 +9,17 @@ namespace Microsoft.Build.Evaluation;
 /// <summary>
 ///  The <c>!</c> operation, which negates a boolean operand.
 /// </summary>
+/// <param name="operand">The operand to negate.</param>
 /// <remarks>
 ///  This doesn't update the conditioned properties table.
 /// </remarks>
 [DebuggerDisplay("{DebuggerDisplay,nq}")]
-internal sealed class NotExpressionNode : BooleanExpressionNode
+internal sealed class NotExpressionNode(ExpressionNode operand) : BooleanExpressionNode
 {
     /// <summary>
-    ///  Gets or sets the operand to negate. The parser always sets it.
+    ///  Gets the operand to negate.
     /// </summary>
-    internal ExpressionNode Operand { get; set; } = null!;
+    internal ExpressionNode Operand { get; } = operand;
 
     /// <inheritdoc/>
     /// <exception cref="Exceptions.InvalidProjectFileException">The operand doesn't evaluate to a boolean.</exception>

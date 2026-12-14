@@ -52,16 +52,6 @@ internal sealed class Token
     public static readonly Token GreaterThanOrEqualTo = new(TokenKind.GreaterThanOrEqualTo, ">=");
 
     /// <summary>
-    ///  The <see cref="TokenKind.And"/> token. Its text is always <c>and</c>, whatever the case in the condition.
-    /// </summary>
-    public static readonly Token And = new(TokenKind.And, "and");
-
-    /// <summary>
-    ///  The <see cref="TokenKind.Or"/> token. Its text is always <c>or</c>, whatever the case in the condition.
-    /// </summary>
-    public static readonly Token Or = new(TokenKind.Or, "or");
-
-    /// <summary>
     ///  The <see cref="TokenKind.EqualTo"/> token, <c>==</c>.
     /// </summary>
     public static readonly Token EqualTo = new(TokenKind.EqualTo, "==");
@@ -70,6 +60,16 @@ internal sealed class Token
     ///  The <see cref="TokenKind.NotEqualTo"/> token, <c>!=</c>.
     /// </summary>
     public static readonly Token NotEqualTo = new(TokenKind.NotEqualTo, "!=");
+
+    /// <summary>
+    ///  The <see cref="TokenKind.And"/> token. Its text is always <c>and</c>, whatever the case in the condition.
+    /// </summary>
+    public static readonly Token And = new(TokenKind.And, "and");
+
+    /// <summary>
+    ///  The <see cref="TokenKind.Or"/> token. Its text is always <c>or</c>, whatever the case in the condition.
+    /// </summary>
+    public static readonly Token Or = new(TokenKind.Or, "or");
 
     /// <summary>
     ///  The <see cref="TokenKind.Not"/> token, <c>!</c>.

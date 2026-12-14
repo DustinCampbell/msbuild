@@ -28,6 +28,9 @@ internal enum TokenKind
     /// </summary>
     RightParenthesis,
 
+    // The kinds from LessThan through NotEqualTo are the comparison operators. Keep them together, since
+    // TokenKindExtensions.IsComparisonOperator checks them as a range.
+
     /// <summary>
     ///  The less-than operator, <c>&lt;</c>.
     /// </summary>
@@ -49,16 +52,6 @@ internal enum TokenKind
     GreaterThanOrEqualTo,
 
     /// <summary>
-    ///  The <c>and</c> keyword, matched without regard to case.
-    /// </summary>
-    And,
-
-    /// <summary>
-    ///  The <c>or</c> keyword, matched without regard to case.
-    /// </summary>
-    Or,
-
-    /// <summary>
     ///  The equality operator, <c>==</c>.
     /// </summary>
     EqualTo,
@@ -67,6 +60,16 @@ internal enum TokenKind
     ///  The inequality operator, <c>!=</c>.
     /// </summary>
     NotEqualTo,
+
+    /// <summary>
+    ///  The <c>and</c> keyword, matched without regard to case.
+    /// </summary>
+    And,
+
+    /// <summary>
+    ///  The <c>or</c> keyword, matched without regard to case.
+    /// </summary>
+    Or,
 
     /// <summary>
     ///  The logical not operator, <c>!</c>.

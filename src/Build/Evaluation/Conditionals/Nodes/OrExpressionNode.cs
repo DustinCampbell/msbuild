@@ -9,11 +9,13 @@ namespace Microsoft.Build.Evaluation;
 /// <summary>
 ///  The <c>or</c> operation, which is <see langword="true"/> when either operand is <see langword="true"/>.
 /// </summary>
+/// <param name="left">The left operand.</param>
+/// <param name="right">The right operand.</param>
 /// <remarks>
 ///  This doesn't update the conditioned properties table.
 /// </remarks>
 [DebuggerDisplay("{DebuggerDisplay,nq}")]
-internal sealed class OrExpressionNode : BinaryExpressionNode
+internal sealed class OrExpressionNode(ExpressionNode left, ExpressionNode right) : BinaryExpressionNode(left, right)
 {
     /// <inheritdoc/>
     /// <remarks>

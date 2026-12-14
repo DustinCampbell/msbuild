@@ -9,8 +9,10 @@ namespace Microsoft.Build.Evaluation;
 /// <summary>
 ///  The <c>&gt;=</c> comparison.
 /// </summary>
+/// <param name="left">The left operand.</param>
+/// <param name="right">The right operand.</param>
 [DebuggerDisplay("{DebuggerDisplay,nq}")]
-internal sealed class GreaterThanOrEqualToExpressionNode : RelationalExpressionNode
+internal sealed class GreaterThanOrEqualToExpressionNode(ExpressionNode left, ExpressionNode right) : RelationalExpressionNode(left, right)
 {
     /// <inheritdoc/>
     /// <returns>

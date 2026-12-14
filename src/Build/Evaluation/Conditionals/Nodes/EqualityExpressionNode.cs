@@ -8,6 +8,8 @@ namespace Microsoft.Build.Evaluation;
 /// <summary>
 ///  The base class for the equality comparisons, <c>==</c> and <c>!=</c>.
 /// </summary>
+/// <param name="left">The left operand.</param>
+/// <param name="right">The right operand.</param>
 /// <remarks>
 ///  <para>
 ///   The operands are compared as the first of these that applies:
@@ -23,7 +25,7 @@ namespace Microsoft.Build.Evaluation;
 ///   conditioned properties table.
 ///  </para>
 /// </remarks>
-internal abstract class EqualityExpressionNode : BinaryExpressionNode
+internal abstract class EqualityExpressionNode(ExpressionNode left, ExpressionNode right) : BinaryExpressionNode(left, right)
 {
     /// <summary>
     ///  Compares two numbers.
@@ -59,12 +61,6 @@ internal abstract class EqualityExpressionNode : BinaryExpressionNode
     /// <exception cref="Exceptions.InvalidProjectFileException">The condition is ill-formed.</exception>
     protected override bool BoolEvaluate(ConditionEvaluator.IConditionEvaluationState state)
     {
-        ProjectErrorUtilities.VerifyThrowInvalidProject(
-            Left is not null && Right is not null,
-            state.ElementLocation,
-            ResourceNames.IllFormedCondition,
-            state.Condition);
-
         // When at least one side is empty, as in '$(a)' == '', reading an undefined property is reasonable, so tell
         // PropertiesUseTracker not to report it. The other side might not be a property at all, in which case the
         // tracker isn't called.

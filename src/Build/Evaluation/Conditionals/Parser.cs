@@ -20,14 +20,14 @@ namespace Microsoft.Build.Evaluation;
 ///   initialized and released. After a successful parse, report warnings with <see cref="LogWarnings"/>.
 ///  </para>
 ///  <para>
-///   The parser reads tokens from <see cref="Scanner"/> by recursive descent, with a method for each rule of this
-///   grammar:
+///   The parser reads tokens from <see cref="Scanner"/> by recursive descent, using the methods named next to each rule
+///   of this grammar:
 ///  </para>
 ///  <code>
 ///   or-expression         = and-expression { "or" and-expression }                  ; OrExpression
 ///   and-expression        = comparison-expression { "and" comparison-expression }   ; AndExpression
 ///   comparison-expression = operand [ comparison-operator operand ]                 ; ComparisonExpression
-///   comparison-operator   = "&lt;" | "&gt;" | "&lt;=" | "&gt;=" | "==" | "!="       ; ComparisonOperator
+///   comparison-operator   = "&lt;" | "&gt;" | "&lt;=" | "&gt;=" | "==" | "!="       ; ComparisonExpression
 ///   operand               = argument                                                ; Operand
 ///                         | function-call
 ///                         | "(" or-expression ")"
@@ -168,11 +168,7 @@ internal sealed class Parser
         while (TryConsume(TokenKind.Or))
         {
             hasOr = true;
-            node = new OrExpressionNode
-            {
-                Left = node,
-                Right = AndExpression(ref hasAnd),
-            };
+            node = new OrExpressionNode(node, AndExpression(ref hasAnd));
         }
 
         _hasMixedAndOr |= hasAnd && hasOr;
@@ -196,18 +192,15 @@ internal sealed class Parser
         while (TryConsume(TokenKind.And))
         {
             hasAnd = true;
-            node = new AndExpressionNode
-            {
-                Left = node,
-                Right = ComparisonExpression(),
-            };
+            node = new AndExpressionNode(node, ComparisonExpression());
         }
 
         return node;
     }
 
     /// <summary>
-    ///  Parses a <c>comparison-expression</c>: an operand, optionally compared with a second operand.
+    ///  Parses a <c>comparison-expression</c>: an operand, optionally followed by a <c>comparison-operator</c> and a
+    ///  second operand.
     /// </summary>
     /// <returns>
     ///  The operand alone, or a comparison node whose children are the two operands.
@@ -216,45 +209,28 @@ internal sealed class Parser
     {
         ExpressionNode lhs = Operand();
 
-        BinaryExpressionNode? node = ComparisonOperator();
-        if (node is null)
+        // If the current token isn't a comparison operator, leave it for the caller.
+        TokenKind kind = _scanner.CurrentToken.Kind;
+        if (!kind.IsComparisonOperator())
         {
             return lhs;
         }
 
-        node.Left = lhs;
-        node.Right = Operand();
-        return node;
-    }
+        // Move past the operator, then parse the right operand.
+        AdvanceOrThrow();
+        ExpressionNode rhs = Operand();
 
-    /// <summary>
-    ///  Parses a <c>comparison-operator</c>, if the current token is one.
-    /// </summary>
-    /// <returns>
-    ///  A new comparison node without children; or <see langword="null"/> if the current token isn't a comparison
-    ///  operator, in which case the token is left for the caller.
-    /// </returns>
-    private BinaryExpressionNode? ComparisonOperator()
-    {
-        // Pick the node for the current token, or null if it isn't a comparison operator.
-        BinaryExpressionNode? node = _scanner.CurrentToken.Kind switch
+        return kind switch
         {
-            TokenKind.LessThan => new LessThanExpressionNode(),
-            TokenKind.GreaterThan => new GreaterThanExpressionNode(),
-            TokenKind.LessThanOrEqualTo => new LessThanOrEqualToExpressionNode(),
-            TokenKind.GreaterThanOrEqualTo => new GreaterThanOrEqualToExpressionNode(),
-            TokenKind.EqualTo => new EqualsExpressionNode(),
-            TokenKind.NotEqualTo => new NotEqualsExpressionNode(),
-            _ => null,
+            TokenKind.LessThan => new LessThanExpressionNode(lhs, rhs),
+            TokenKind.GreaterThan => new GreaterThanExpressionNode(lhs, rhs),
+            TokenKind.LessThanOrEqualTo => new LessThanOrEqualToExpressionNode(lhs, rhs),
+            TokenKind.GreaterThanOrEqualTo => new GreaterThanOrEqualToExpressionNode(lhs, rhs),
+            TokenKind.EqualTo => new EqualToExpressionNode(lhs, rhs),
+            TokenKind.NotEqualTo => new NotEqualToExpressionNode(lhs, rhs),
+
+            _ => Assumed.Unreachable<ExpressionNode>(),
         };
-
-        // Move past the operator only if it matched. Otherwise, leave it for the caller.
-        if (node is not null)
-        {
-            AdvanceOrThrow();
-        }
-
-        return node;
     }
 
     /// <summary>
@@ -299,10 +275,7 @@ internal sealed class Parser
                 // Move past the '!', then parse its operand.
                 AdvanceOrThrow();
 
-                return new NotExpressionNode
-                {
-                    Operand = Operand(),
-                };
+                return new NotExpressionNode(Operand());
 
             default:
                 return ThrowUnexpectedToken<ExpressionNode>();

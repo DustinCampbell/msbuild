@@ -6,17 +6,19 @@ namespace Microsoft.Build.Evaluation;
 /// <summary>
 ///  The base class for operations with two operands: <c>and</c>, <c>or</c>, and comparisons.
 /// </summary>
-internal abstract class BinaryExpressionNode : BooleanExpressionNode
+/// <param name="left">The left operand.</param>
+/// <param name="right">The right operand.</param>
+internal abstract class BinaryExpressionNode(ExpressionNode left, ExpressionNode right) : BooleanExpressionNode
 {
     /// <summary>
-    ///  Gets or sets the left operand. The parser always sets it.
+    ///  Gets the left operand.
     /// </summary>
-    internal ExpressionNode Left { get; set; } = null!;
+    internal ExpressionNode Left { get; } = left;
 
     /// <summary>
-    ///  Gets or sets the right operand. The parser always sets it.
+    ///  Gets the right operand.
     /// </summary>
-    internal ExpressionNode Right { get; set; } = null!;
+    internal ExpressionNode Right { get; } = right;
 
     /// <inheritdoc cref="ExpressionNode"/>
     internal override bool IsUnexpandedValueEmpty()

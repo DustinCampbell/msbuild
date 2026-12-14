@@ -9,6 +9,8 @@ namespace Microsoft.Build.Evaluation;
 /// <summary>
 ///  The base class for the relational comparisons: <c>&lt;</c>, <c>&gt;</c>, <c>&lt;=</c>, and <c>&gt;=</c>.
 /// </summary>
+/// <param name="left">The left operand.</param>
+/// <param name="right">The right operand.</param>
 /// <remarks>
 ///  <para>
 ///   Each operand must be a number or a version, such as <c>1.2.3</c>. A number can be compared with a version.
@@ -18,7 +20,7 @@ namespace Microsoft.Build.Evaluation;
 ///   This doesn't update the conditioned properties table.
 ///  </para>
 /// </remarks>
-internal abstract class RelationalExpressionNode : BinaryExpressionNode
+internal abstract class RelationalExpressionNode(ExpressionNode left, ExpressionNode right) : BinaryExpressionNode(left, right)
 {
     /// <summary>
     ///  Compares two numbers.

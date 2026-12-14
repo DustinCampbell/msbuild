@@ -9,11 +9,13 @@ namespace Microsoft.Build.Evaluation;
 /// <summary>
 ///  The <c>and</c> operation, which is <see langword="true"/> when both operands are <see langword="true"/>.
 /// </summary>
+/// <param name="left">The left operand.</param>
+/// <param name="right">The right operand.</param>
 /// <remarks>
 ///  This doesn't update the conditioned properties table.
 /// </remarks>
 [DebuggerDisplay("{DebuggerDisplay,nq}")]
-internal sealed class AndExpressionNode : BinaryExpressionNode
+internal sealed class AndExpressionNode(ExpressionNode left, ExpressionNode right) : BinaryExpressionNode(left, right)
 {
     /// <inheritdoc/>
     /// <remarks>
