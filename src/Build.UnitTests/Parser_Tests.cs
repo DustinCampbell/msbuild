@@ -7,6 +7,7 @@ using Microsoft.Build.BackEnd.Components.Logging;
 using Microsoft.Build.Evaluation;
 using Microsoft.Build.Exceptions;
 using Microsoft.Build.Framework;
+using Microsoft.Build.Shared;
 using Microsoft.Build.UnitTests.BackEnd;
 using Shouldly;
 using Xunit;
@@ -199,6 +200,23 @@ namespace Microsoft.Build.UnitTests
             node.TryBoolEvaluate(null, out bool value).ShouldBeTrue();
             value.ShouldBe(expectedValue);
             node.GetUnexpandedValue(null).ShouldBe(expectedText);
+        }
+
+        /// <summary>
+        ///  Verifies that an unexpected keyword or known function name is reported as written in the condition.
+        /// </summary>
+        [Theory]
+        [InlineData("AND 'a'", "AND", 1)]
+        [InlineData("'a' == Or", "Or", 8)]
+        [InlineData("'a' EXISTS('b')", "EXISTS", 5)]
+        [InlineData("'a' hasTrailingSlash('b')", "hasTrailingSlash", 5)]
+        public void UnexpectedTokenIsReportedAsWritten(string expression, string expectedToken, int errorPosition)
+        {
+            InvalidProjectFileException exception = Should.Throw<InvalidProjectFileException>(
+                () => new Parser().Parse(expression, ParserOptions.AllowAll, _elementLocation));
+            exception.ErrorCode.ShouldBe("MSB4092");
+            exception.Message.ShouldContain(ResourceUtilities.FormatResourceStringStripCodeAndKeyword(
+                ResourceNames.UnexpectedTokenInCondition, expression, expectedToken, errorPosition));
         }
 
         [Fact]

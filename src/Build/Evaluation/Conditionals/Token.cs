@@ -6,192 +6,56 @@ namespace Microsoft.Build.Evaluation;
 /// <summary>
 ///  A token read by <see cref="Scanner"/> from an MSBuild condition.
 /// </summary>
+/// <param name="kind">The kind of the token.</param>
+/// <param name="start">The position of the token's text in the condition.</param>
+/// <param name="length">The length of the token's text.</param>
 /// <remarks>
 ///  <para>
-///   Operators, punctuation, keywords, and the end of the input are shared static instances, such as <see cref="And"/>
-///   and <see cref="EndOfInput"/>. Tokens whose text comes from the condition, such as property references, strings,
-///   and numbers, are created with the factory methods, such as <see cref="Property(string)"/> and
-///   <see cref="String(string)"/>.
+///   A token doesn't hold its text. It holds the position and length of its text in the condition, and
+///   <see cref="GetText(string)"/> returns that text, as written in the condition. For a quoted string, the text
+///   doesn't include the quotes.
 ///  </para>
 /// </remarks>
-internal sealed class Token
+internal readonly struct Token(TokenKind kind, int start, int length)
 {
-    /// <summary>
-    ///  The <see cref="TokenKind.Comma"/> token, <c>,</c>.
-    /// </summary>
-    public static readonly Token Comma = new(TokenKind.Comma, ",");
-
-    /// <summary>
-    ///  The <see cref="TokenKind.LeftParenthesis"/> token, <c>(</c>.
-    /// </summary>
-    public static readonly Token LeftParenthesis = new(TokenKind.LeftParenthesis, "(");
-
-    /// <summary>
-    ///  The <see cref="TokenKind.RightParenthesis"/> token, <c>)</c>.
-    /// </summary>
-    public static readonly Token RightParenthesis = new(TokenKind.RightParenthesis, ")");
-
-    /// <summary>
-    ///  The <see cref="TokenKind.LessThan"/> token, <c>&lt;</c>.
-    /// </summary>
-    public static readonly Token LessThan = new(TokenKind.LessThan, "<");
-
-    /// <summary>
-    ///  The <see cref="TokenKind.GreaterThan"/> token, <c>&gt;</c>.
-    /// </summary>
-    public static readonly Token GreaterThan = new(TokenKind.GreaterThan, ">");
-
-    /// <summary>
-    ///  The <see cref="TokenKind.LessThanOrEqualTo"/> token, <c>&lt;=</c>.
-    /// </summary>
-    public static readonly Token LessThanOrEqualTo = new(TokenKind.LessThanOrEqualTo, "<=");
-
-    /// <summary>
-    ///  The <see cref="TokenKind.GreaterThanOrEqualTo"/> token, <c>&gt;=</c>.
-    /// </summary>
-    public static readonly Token GreaterThanOrEqualTo = new(TokenKind.GreaterThanOrEqualTo, ">=");
-
-    /// <summary>
-    ///  The <see cref="TokenKind.EqualTo"/> token, <c>==</c>.
-    /// </summary>
-    public static readonly Token EqualTo = new(TokenKind.EqualTo, "==");
-
-    /// <summary>
-    ///  The <see cref="TokenKind.NotEqualTo"/> token, <c>!=</c>.
-    /// </summary>
-    public static readonly Token NotEqualTo = new(TokenKind.NotEqualTo, "!=");
-
-    /// <summary>
-    ///  The <see cref="TokenKind.And"/> token. Its text is always <c>and</c>, whatever the case in the condition.
-    /// </summary>
-    public static readonly Token And = new(TokenKind.And, "and");
-
-    /// <summary>
-    ///  The <see cref="TokenKind.Or"/> token. Its text is always <c>or</c>, whatever the case in the condition.
-    /// </summary>
-    public static readonly Token Or = new(TokenKind.Or, "or");
-
-    /// <summary>
-    ///  The <see cref="TokenKind.Not"/> token, <c>!</c>.
-    /// </summary>
-    public static readonly Token Not = new(TokenKind.Not, "!");
-
-    /// <summary>
-    ///  The <see cref="TokenKind.Exists"/> token. Its text is always <c>Exists</c>, whatever the case in the condition.
-    /// </summary>
-    public static readonly Token Exists = new(TokenKind.Exists, "Exists");
-
-    /// <summary>
-    ///  The <see cref="TokenKind.HasTrailingSlash"/> token. Its text is always <c>HasTrailingSlash</c>, whatever the
-    ///  case in the condition.
-    /// </summary>
-    public static readonly Token HasTrailingSlash = new(TokenKind.HasTrailingSlash, "HasTrailingSlash");
-
-    /// <summary>
-    ///  The <see cref="TokenKind.EndOfInput"/> token, which marks the end of the condition. Its text is empty.
-    /// </summary>
-    public static readonly Token EndOfInput = new(TokenKind.EndOfInput, string.Empty);
-
-    /// <summary>
-    ///  Creates a <see cref="TokenKind.Property"/> token, such as <c>$(Configuration)</c>.
-    /// </summary>
-    /// <param name="text">The text of the property reference.</param>
-    /// <returns>
-    ///  A new <see cref="TokenKind.Property"/> token.
-    /// </returns>
-    public static Token Property(string text)
-        => new(TokenKind.Property, text);
-
-    /// <summary>
-    ///  Creates a <see cref="TokenKind.ItemList"/> token, such as <c>@(Compile)</c>.
-    /// </summary>
-    /// <param name="text">The text of the item list reference.</param>
-    /// <returns>
-    ///  A new <see cref="TokenKind.ItemList"/> token.
-    /// </returns>
-    public static Token ItemList(string text)
-        => new(TokenKind.ItemList, text);
-
-    /// <summary>
-    ///  Creates a <see cref="TokenKind.ItemMetadata"/> token, such as <c>%(Compile.Identity)</c>.
-    /// </summary>
-    /// <param name="text">The text of the item metadata reference.</param>
-    /// <returns>
-    ///  A new <see cref="TokenKind.ItemMetadata"/> token.
-    /// </returns>
-    public static Token ItemMetadata(string text)
-        => new(TokenKind.ItemMetadata, text);
-
-    /// <summary>
-    ///  Creates a <see cref="TokenKind.Function"/> token, such as <c>Foo</c> in <c>Foo('a.txt')</c>.
-    /// </summary>
-    /// <param name="text">The function name.</param>
-    /// <returns>
-    ///  A new <see cref="TokenKind.Function"/> token.
-    /// </returns>
-    public static Token Function(string text)
-        => new(TokenKind.Function, text);
-
-    /// <summary>
-    ///  Creates a <see cref="TokenKind.Numeric"/> token, such as <c>1.5</c> or <c>0x1F</c>.
-    /// </summary>
-    /// <param name="text">The text of the number.</param>
-    /// <returns>
-    ///  A new <see cref="TokenKind.Numeric"/> token.
-    /// </returns>
-    public static Token Numeric(string text)
-        => new(TokenKind.Numeric, text);
-
     /// <summary>
     ///  Creates a <see cref="TokenKind.Truthy"/> or <see cref="TokenKind.Falsy"/> token, such as <c>true</c> or
     ///  <c>'Off'</c>.
     /// </summary>
     /// <param name="value">The boolean value of the token.</param>
-    /// <param name="text">The text of the token, as written in the condition, without quotes.</param>
+    /// <param name="start">The position of the token's text in the condition, after any opening quote.</param>
+    /// <param name="length">The length of the token's text, without any quotes.</param>
     /// <returns>
-    ///  A new <see cref="TokenKind.Truthy"/> token if <paramref name="value"/> is <see langword="true"/>; otherwise, a
-    ///  new <see cref="TokenKind.Falsy"/> token.
+    ///  A <see cref="TokenKind.Truthy"/> token if <paramref name="value"/> is <see langword="true"/>; otherwise, a
+    ///  <see cref="TokenKind.Falsy"/> token.
     /// </returns>
-    public static Token Boolean(bool value, string text)
-        => new(value ? TokenKind.Truthy : TokenKind.Falsy, text);
-
-    /// <summary>
-    ///  Creates a <see cref="TokenKind.String"/> token, such as <c>'Debug'</c> or <c>Debug</c>.
-    /// </summary>
-    /// <param name="text">The text of the string, without quotes.</param>
-    /// <returns>
-    ///  A new <see cref="TokenKind.String"/> token.
-    /// </returns>
-    public static Token String(string text)
-        => new(TokenKind.String, text);
-
-    /// <summary>
-    ///  Creates a <see cref="TokenKind.ExpandableString"/> token, such as <c>'$(Configuration)|$(Platform)'</c>.
-    /// </summary>
-    /// <param name="text">The text of the string, without quotes.</param>
-    /// <returns>
-    ///  A new <see cref="TokenKind.ExpandableString"/> token.
-    /// </returns>
-    public static Token ExpandableString(string text)
-        => new(TokenKind.ExpandableString, text);
+    public static Token Boolean(bool value, int start, int length)
+        => new(value ? TokenKind.Truthy : TokenKind.Falsy, start, length);
 
     /// <summary>
     ///  Gets the kind of this token.
     /// </summary>
-    public TokenKind Kind { get; }
+    public TokenKind Kind { get; } = kind;
+
+    /// <summary>
+    ///  Gets the position of this token's text in the condition.
+    /// </summary>
+    public int Start { get; } = start;
+
+    /// <summary>
+    ///  Gets the length of this token's text.
+    /// </summary>
+    public int Length { get; } = length;
 
     /// <summary>
     ///  Gets the text of this token.
     /// </summary>
-    public string Text { get; }
-
-    private Token(TokenKind kind, string text)
-    {
-        Assumed.NotNull(text);
-
-        Kind = kind;
-        Text = text;
-    }
+    /// <param name="text">The condition this token was read from.</param>
+    /// <returns>
+    ///  The text of this token, as written in <paramref name="text"/>.
+    /// </returns>
+    public string GetText(string text)
+        => text.Substring(Start, Length);
 
     /// <summary>
     ///  Determines whether this token is of the given kind.

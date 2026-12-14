@@ -59,7 +59,7 @@ internal sealed class Scanner
 
     private int _position;
     private int _tokenPosition = -1;
-    private Token? _currentToken;
+    private Token _currentToken;
 
     private string? _errorResource;
     private int _errorPosition = -1;
@@ -90,15 +90,16 @@ internal sealed class Scanner
     ///  Only call this after <see cref="Advance"/> has been called.
     /// </remarks>
     internal bool IsNext(TokenKind kind)
-        => _currentToken!.IsKind(kind);
+        => _currentToken.IsKind(kind);
 
     /// <summary>
     ///  Gets the token read by the most recent call to <see cref="Advance"/>.
     /// </summary>
     /// <remarks>
-    ///  There is no current token until <see cref="Advance"/> has been called, so only read this afterward.
+    ///  There is no current token until <see cref="Advance"/> has been called, so only read this afterward. Until
+    ///  then, its kind is <see cref="TokenKind.None"/>.
     /// </remarks>
-    internal Token CurrentToken => _currentToken!;
+    internal Token CurrentToken => _currentToken;
 
     /// <summary>
     ///  Gets the zero-based index in the expression where <see cref="CurrentToken"/> starts, or -1 if
@@ -177,7 +178,7 @@ internal sealed class Scanner
             return false;
         }
 
-        if (_currentToken?.IsKind(TokenKind.EndOfInput) == true)
+        if (_currentToken.IsKind(TokenKind.EndOfInput))
         {
             return true;
         }
@@ -189,7 +190,7 @@ internal sealed class Scanner
 
         if (_position >= _text.Length)
         {
-            _currentToken = Token.EndOfInput;
+            _currentToken = new(TokenKind.EndOfInput, _tokenPosition, 0);
             return true;
         }
 
@@ -197,17 +198,17 @@ internal sealed class Scanner
         {
             case ',':
                 _position++;
-                _currentToken = Token.Comma;
+                _currentToken = new(TokenKind.Comma, _tokenPosition, 1);
                 return true;
 
             case '(':
                 _position++;
-                _currentToken = Token.LeftParenthesis;
+                _currentToken = new(TokenKind.LeftParenthesis, _tokenPosition, 1);
                 return true;
 
             case ')':
                 _position++;
-                _currentToken = Token.RightParenthesis;
+                _currentToken = new(TokenKind.RightParenthesis, _tokenPosition, 1);
                 return true;
 
             case '$':
@@ -223,12 +224,12 @@ internal sealed class Scanner
                 if (IsNext('='))
                 {
                     _position += 2;
-                    _currentToken = Token.NotEqualTo;
+                    _currentToken = new(TokenKind.NotEqualTo, _tokenPosition, 2);
                 }
                 else
                 {
                     _position++;
-                    _currentToken = Token.Not;
+                    _currentToken = new(TokenKind.Not, _tokenPosition, 1);
                 }
 
                 return true;
@@ -237,12 +238,12 @@ internal sealed class Scanner
                 if (IsNext('='))
                 {
                     _position += 2;
-                    _currentToken = Token.GreaterThanOrEqualTo;
+                    _currentToken = new(TokenKind.GreaterThanOrEqualTo, _tokenPosition, 2);
                 }
                 else
                 {
                     _position++;
-                    _currentToken = Token.GreaterThan;
+                    _currentToken = new(TokenKind.GreaterThan, _tokenPosition, 1);
                 }
 
                 return true;
@@ -251,12 +252,12 @@ internal sealed class Scanner
                 if (IsNext('='))
                 {
                     _position += 2;
-                    _currentToken = Token.LessThanOrEqualTo;
+                    _currentToken = new(TokenKind.LessThanOrEqualTo, _tokenPosition, 2);
                 }
                 else
                 {
                     _position++;
-                    _currentToken = Token.LessThan;
+                    _currentToken = new(TokenKind.LessThan, _tokenPosition, 1);
                 }
 
                 return true;
@@ -277,7 +278,7 @@ internal sealed class Scanner
                 }
 
                 _position++;
-                _currentToken = Token.EqualTo;
+                _currentToken = new(TokenKind.EqualTo, _tokenPosition, 2);
                 return true;
 
             case '\'':
@@ -473,7 +474,7 @@ internal sealed class Scanner
                 return Assumed.Unreachable<bool>($"Unexpected property or item metadata scan result.");
         }
 
-        _currentToken = Token.Property(_text.Substring(start, _position - start));
+        _currentToken = new(TokenKind.Property, start, _position - start);
         return true;
     }
 
@@ -527,7 +528,7 @@ internal sealed class Scanner
             return false;
         }
 
-        _currentToken = Token.ItemMetadata(_text.Substring(start, _position - start));
+        _currentToken = new(TokenKind.ItemMetadata, start, _position - start);
         return true;
     }
 
@@ -735,7 +736,7 @@ internal sealed class Scanner
                 return Assumed.Unreachable<bool>($"Unexpected item list scan result.");
         }
 
-        _currentToken = Token.ItemList(_text.Substring(start, _position - start));
+        _currentToken = new(TokenKind.ItemList, start, _position - start);
         return true;
     }
 
@@ -843,15 +844,16 @@ internal sealed class Scanner
         }
 
         // Create a token for the content of the string, without the surrounding quotes, then move past the closing quote.
-        string text = _text.Substring(start + 1, _position - start - 1);
+        int textStart = start + 1;
+        int textLength = _position - textStart;
 
         // A string that doesn't need expansion might be a boolean, such as 'true' or '!off'. Boolean spellings are
         // 2-6 characters long, so only those lengths are checked.
         _currentToken = expandable
-            ? Token.ExpandableString(text)
-            : text.Length is >= 2 and <= 6 && TryParseBoolean(text, out bool value)
-                ? Token.Boolean(value, text)
-                : Token.String(text);
+            ? new Token(TokenKind.ExpandableString, textStart, textLength)
+            : textLength is >= 2 and <= 6 && TryParseBoolean(_text, textStart, textLength, out bool value)
+                ? Token.Boolean(value, textStart, textLength)
+                : new Token(TokenKind.String, textStart, textLength);
 
         _position++;
         return true;
@@ -861,7 +863,7 @@ internal sealed class Scanner
     ///  Reads a simple string, function name, or <c>and</c>/<c>or</c> keyword starting at the current position.
     /// </summary>
     /// <returns>
-    ///  <see cref="Token.And"/> or <see cref="Token.Or"/> for a keyword; the token from
+    ///  An <see cref="TokenKind.And"/> or <see cref="TokenKind.Or"/> token for a keyword; the token from
     ///  <see cref="CreateFunctionToken"/> when the name is followed by <c>(</c>; otherwise, the token from
     ///  <see cref="CreateSimpleStringToken"/>.
     /// </returns>
@@ -892,14 +894,14 @@ internal sealed class Scanner
             && _text[start + 1] is 'n' or 'N'
             && _text[start + 2] is 'd' or 'D')
         {
-            return Token.And;
+            return new Token(TokenKind.And, start, length);
         }
 
         if (length == 2
             && _text[start] is 'o' or 'O'
             && _text[start + 1] is 'r' or 'R')
         {
-            return Token.Or;
+            return new Token(TokenKind.Or, start, length);
         }
 
         // A name followed by '(' is a function call, even with whitespace in between, as in "Exists ('a')". The '(' is
@@ -921,14 +923,10 @@ internal sealed class Scanner
     ///  <see cref="TokenKind.String"/> token. The token's text is the simple string as written.
     /// </returns>
     private Token CreateSimpleStringToken(int start, int length)
-    {
-        string text = _text.Substring(start, length);
-
         // A simple string never starts with '!', so only the plain keywords can match.
-        return TryParseBoolean(text, out bool value)
-            ? Token.Boolean(value, text)
-            : Token.String(text);
-    }
+        => TryParseBoolean(_text, start, length, out bool value)
+            ? Token.Boolean(value, start, length)
+            : new Token(TokenKind.String, start, length);
 
     /// <summary>
     ///  Tries to convert a string to a boolean, using MSBuild's boolean spellings.
@@ -947,11 +945,29 @@ internal sealed class Scanner
     ///  isn't a boolean. Surrounding whitespace isn't allowed.
     /// </remarks>
     internal static bool TryParseBoolean(string text, out bool value)
+        => TryParseBoolean(text, 0, text.Length, out value);
+
+    /// <summary>
+    ///  Tries to convert a range of a string to a boolean, using MSBuild's boolean spellings.
+    /// </summary>
+    /// <param name="text">The string that contains the range.</param>
+    /// <param name="start">The position of the range in <paramref name="text"/>.</param>
+    /// <param name="length">The length of the range.</param>
+    /// <param name="value">
+    ///  When this method returns <see langword="true"/>, the value of the range; otherwise, <see langword="false"/>.
+    /// </param>
+    /// <returns>
+    ///  <see langword="true"/> if the range is a boolean; otherwise, <see langword="false"/>.
+    /// </returns>
+    /// <remarks>
+    ///  The range is matched the same way as <see cref="TryParseBoolean(string, out bool)"/>.
+    /// </remarks>
+    private static bool TryParseBoolean(string text, int start, int length, out bool value)
     {
         // A single leading '!' flips the result, so "!false" is true.
-        if (text.Length > 1 && text[0] == '!')
+        if (length > 1 && text[start] == '!')
         {
-            if (TryGetBooleanKeyword(text, 1, text.Length - 1, out bool negatedValue))
+            if (TryGetBooleanKeyword(text, start + 1, length - 1, out bool negatedValue))
             {
                 value = !negatedValue;
                 return true;
@@ -961,7 +977,7 @@ internal sealed class Scanner
             return false;
         }
 
-        return TryGetBooleanKeyword(text, 0, text.Length, out value);
+        return TryGetBooleanKeyword(text, start, length, out value);
     }
 
     /// <summary>
@@ -1021,8 +1037,8 @@ internal sealed class Scanner
     /// <param name="start">The position of the function name in the condition.</param>
     /// <param name="length">The length of the function name.</param>
     /// <returns>
-    ///  <see cref="Token.Exists"/> or <see cref="Token.HasTrailingSlash"/> for those function names, matched without
-    ///  regard to case; otherwise, a <see cref="TokenKind.Function"/> token with the name as written.
+    ///  An <see cref="TokenKind.Exists"/> or <see cref="TokenKind.HasTrailingSlash"/> token for those function names,
+    ///  matched without regard to case; otherwise, a <see cref="TokenKind.Function"/> token.
     /// </returns>
     private Token CreateFunctionToken(int start, int length)
     {
@@ -1034,17 +1050,17 @@ internal sealed class Scanner
             && _text[start] is 'e' or 'E'
             && string.Compare(_text, start, "Exists", 0, 6, StringComparison.OrdinalIgnoreCase) == 0)
         {
-            return Token.Exists;
+            return new Token(TokenKind.Exists, start, length);
         }
 
         if (length == 16
             && _text[start] is 'h' or 'H'
             && string.Compare(_text, start, "HasTrailingSlash", 0, 16, StringComparison.OrdinalIgnoreCase) == 0)
         {
-            return Token.HasTrailingSlash;
+            return new Token(TokenKind.HasTrailingSlash, start, length);
         }
 
-        return Token.Function(_text.Substring(start, length));
+        return new Token(TokenKind.Function, start, length);
     }
 
     /// <summary>
@@ -1077,7 +1093,7 @@ internal sealed class Scanner
                 _position++;
             }
 
-            return Token.Numeric(_text.Substring(start, _position - start));
+            return new Token(TokenKind.Numeric, start, _position - start);
         }
 
         // Decimal number. Skip an optional sign.
@@ -1092,7 +1108,7 @@ internal sealed class Scanner
             _position++;
         }
 
-        return Token.Numeric(_text.Substring(start, _position - start));
+        return new Token(TokenKind.Numeric, start, _position - start);
     }
 
     /// <summary>

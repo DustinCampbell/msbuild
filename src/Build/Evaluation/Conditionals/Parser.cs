@@ -342,7 +342,7 @@ internal sealed class Parser
                 ? new HasTrailingSlashFunctionCallNode(firstArgument!)
                 : new InvalidArgCountFunctionCallNode(argumentCount, expectedCount: 1),
 
-            _ => new UnknownFunctionCallNode(name.Text),
+            _ => new UnknownFunctionCallNode(name.GetText(_text)),
         };
     }
 
@@ -367,7 +367,7 @@ internal sealed class Parser
         }
 
         AdvanceOrThrow();
-        return current.Text;
+        return current.GetText(_text);
     }
 
     /// <summary>
@@ -385,14 +385,14 @@ internal sealed class Parser
         // Pick the node for the current token, or null if it isn't an argument.
         ExpressionNode? node = current.Kind switch
         {
-            TokenKind.String => new StringLiteralExpressionNode(current.Text),
-            TokenKind.ExpandableString => CreateExpandableStringNode(current.Text),
-            TokenKind.Property => CreateExpandableStringNode(current.Text),
-            TokenKind.ItemMetadata => CreateExpandableStringNode(current.Text),
-            TokenKind.ItemList => CreateExpandableStringNode(current.Text),
-            TokenKind.Numeric => new NumericLiteralExpressionNode(current.Text),
-            TokenKind.Truthy => new BooleanLiteralExpressionNode(current.Text, value: true),
-            TokenKind.Falsy => new BooleanLiteralExpressionNode(current.Text, value: false),
+            TokenKind.String => new StringLiteralExpressionNode(current.GetText(_text)),
+            TokenKind.ExpandableString => CreateExpandableStringNode(current.GetText(_text)),
+            TokenKind.Property => CreateExpandableStringNode(current.GetText(_text)),
+            TokenKind.ItemMetadata => CreateExpandableStringNode(current.GetText(_text)),
+            TokenKind.ItemList => CreateExpandableStringNode(current.GetText(_text)),
+            TokenKind.Numeric => new NumericLiteralExpressionNode(current.GetText(_text)),
+            TokenKind.Truthy => new BooleanLiteralExpressionNode(current.GetText(_text), value: true),
+            TokenKind.Falsy => new BooleanLiteralExpressionNode(current.GetText(_text), value: false),
             _ => null,
         };
 
@@ -492,7 +492,7 @@ internal sealed class Parser
         // Error positions are reported to users as one-based.
         _errorPosition = _scanner.TokenPosition + 1;
         ProjectErrorUtilities.ThrowInvalidProject(
-            _location, ResourceNames.UnexpectedTokenInCondition, _text, _scanner.CurrentToken.Text, _errorPosition);
+            _location, ResourceNames.UnexpectedTokenInCondition, _text, _scanner.CurrentToken.GetText(_text), _errorPosition);
 
         return default!;
     }

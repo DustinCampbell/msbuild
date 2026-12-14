@@ -325,47 +325,56 @@ namespace Microsoft.Build.UnitTests
         [Fact]
         public void NumericSingleTokenTests()
         {
-            Scanner scanner = new Scanner("1234", ParserOptions.AllowAll);
+            string expression = "1234";
+            Scanner scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance());
             Assert.True(scanner.IsNext(TokenKind.Numeric));
-            Assert.Equal("1234", scanner.CurrentToken.Text);
+            Assert.Equal("1234", scanner.CurrentToken.GetText(expression));
 
-            scanner = new Scanner("-1234", ParserOptions.AllowAll);
+            expression = "-1234";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance());
             Assert.True(scanner.IsNext(TokenKind.Numeric));
-            Assert.Equal("-1234", scanner.CurrentToken.Text);
+            Assert.Equal("-1234", scanner.CurrentToken.GetText(expression));
 
-            scanner = new Scanner("+1234", ParserOptions.AllowAll);
+            expression = "+1234";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance());
             Assert.True(scanner.IsNext(TokenKind.Numeric));
-            Assert.Equal("+1234", scanner.CurrentToken.Text);
+            Assert.Equal("+1234", scanner.CurrentToken.GetText(expression));
 
-            scanner = new Scanner("1234.1234", ParserOptions.AllowAll);
+            expression = "1234.1234";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance());
             Assert.True(scanner.IsNext(TokenKind.Numeric));
-            Assert.Equal("1234.1234", scanner.CurrentToken.Text);
+            Assert.Equal("1234.1234", scanner.CurrentToken.GetText(expression));
 
-            scanner = new Scanner(".1234", ParserOptions.AllowAll);
+            expression = ".1234";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance());
             Assert.True(scanner.IsNext(TokenKind.Numeric));
-            Assert.Equal(".1234", scanner.CurrentToken.Text);
+            Assert.Equal(".1234", scanner.CurrentToken.GetText(expression));
 
-            scanner = new Scanner("1234.", ParserOptions.AllowAll);
+            expression = "1234.";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance());
             Assert.True(scanner.IsNext(TokenKind.Numeric));
-            Assert.Equal("1234.", scanner.CurrentToken.Text);
-            scanner = new Scanner("0x1234", ParserOptions.AllowAll);
+            Assert.Equal("1234.", scanner.CurrentToken.GetText(expression));
+            expression = "0x1234";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance());
             Assert.True(scanner.IsNext(TokenKind.Numeric));
-            Assert.Equal("0x1234", scanner.CurrentToken.Text);
-            scanner = new Scanner("0X1234abcd", ParserOptions.AllowAll);
+            Assert.Equal("0x1234", scanner.CurrentToken.GetText(expression));
+            expression = "0X1234abcd";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance());
             Assert.True(scanner.IsNext(TokenKind.Numeric));
-            Assert.Equal("0X1234abcd", scanner.CurrentToken.Text);
-            scanner = new Scanner("0x1234ABCD", ParserOptions.AllowAll);
+            Assert.Equal("0X1234abcd", scanner.CurrentToken.GetText(expression));
+            expression = "0x1234ABCD";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance());
             Assert.True(scanner.IsNext(TokenKind.Numeric));
-            Assert.Equal("0x1234ABCD", scanner.CurrentToken.Text);
+            Assert.Equal("0x1234ABCD", scanner.CurrentToken.GetText(expression));
         }
 
         /// <summary>
@@ -395,14 +404,14 @@ namespace Microsoft.Build.UnitTests
 
             scanner.Advance().ShouldBeTrue();
             scanner.IsNext(TokenKind.Numeric).ShouldBeTrue();
-            scanner.CurrentToken.Text.ShouldBe(expectedNumber);
+            scanner.CurrentToken.GetText(expression).ShouldBe(expectedNumber);
 
             scanner.Advance().ShouldBeTrue();
             scanner.IsNext((TokenKind)expectedNextType).ShouldBeTrue();
 
             if (expectedNextString is not null)
             {
-                scanner.CurrentToken.Text.ShouldBe(expectedNextString);
+                scanner.CurrentToken.GetText(expression).ShouldBe(expectedNextString);
             }
         }
 
@@ -417,32 +426,38 @@ namespace Microsoft.Build.UnitTests
             scanner = new Scanner("@(foo)", ParserOptions.AllowAll);
             Assert.True(scanner.Advance());
             Assert.True(scanner.IsNext(TokenKind.ItemList));
-            scanner = new Scanner("abcde", ParserOptions.AllowAll);
+            string expression = "abcde";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance());
             Assert.True(scanner.IsNext(TokenKind.String));
-            Assert.Equal("abcde", scanner.CurrentToken.Text);
+            Assert.Equal("abcde", scanner.CurrentToken.GetText(expression));
 
-            scanner = new Scanner("'abc-efg'", ParserOptions.AllowAll);
+            expression = "'abc-efg'";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance());
             Assert.True(scanner.IsNext(TokenKind.String));
-            Assert.Equal("abc-efg", scanner.CurrentToken.Text);
+            Assert.Equal("abc-efg", scanner.CurrentToken.GetText(expression));
 
-            scanner = new Scanner("and", ParserOptions.AllowAll);
+            expression = "and";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance());
             Assert.True(scanner.IsNext(TokenKind.And));
-            Assert.Equal("and", scanner.CurrentToken.Text);
-            scanner = new Scanner("or", ParserOptions.AllowAll);
+            Assert.Equal("and", scanner.CurrentToken.GetText(expression));
+            expression = "or";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance());
             Assert.True(scanner.IsNext(TokenKind.Or));
-            Assert.Equal("or", scanner.CurrentToken.Text);
-            scanner = new Scanner("AnD", ParserOptions.AllowAll);
+            Assert.Equal("or", scanner.CurrentToken.GetText(expression));
+            expression = "AnD";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance());
             Assert.True(scanner.IsNext(TokenKind.And));
-            Assert.Equal(Token.And.Text, scanner.CurrentToken.Text);
-            scanner = new Scanner("Or", ParserOptions.AllowAll);
+            Assert.Equal("AnD", scanner.CurrentToken.GetText(expression));
+            expression = "Or";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance());
             Assert.True(scanner.IsNext(TokenKind.Or));
-            Assert.Equal(Token.Or.Text, scanner.CurrentToken.Text);
+            Assert.Equal("Or", scanner.CurrentToken.GetText(expression));
         }
 
         /// <summary>
@@ -512,59 +527,67 @@ namespace Microsoft.Build.UnitTests
         [Fact]
         public void FunctionTests()
         {
-            Scanner scanner = new Scanner("Foo()", ParserOptions.AllowAll);
+            string expression = "Foo()";
+            Scanner scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Function));
-            Assert.Equal("Foo", scanner.CurrentToken.Text);
+            Assert.Equal("Foo", scanner.CurrentToken.GetText(expression));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.LeftParenthesis));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.RightParenthesis));
 
-            scanner = new Scanner("Foo( 1 )", ParserOptions.AllowAll);
+            expression = "Foo( 1 )";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Function));
-            Assert.Equal("Foo", scanner.CurrentToken.Text);
+            Assert.Equal("Foo", scanner.CurrentToken.GetText(expression));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.LeftParenthesis));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Numeric));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.RightParenthesis));
 
-            scanner = new Scanner("Foo( $(Property) )", ParserOptions.AllowAll);
+            expression = "Foo( $(Property) )";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Function));
-            Assert.Equal("Foo", scanner.CurrentToken.Text);
+            Assert.Equal("Foo", scanner.CurrentToken.GetText(expression));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.LeftParenthesis));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Property));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.RightParenthesis));
 
-            scanner = new Scanner("Foo( @(ItemList) )", ParserOptions.AllowAll);
+            expression = "Foo( @(ItemList) )";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Function));
-            Assert.Equal("Foo", scanner.CurrentToken.Text);
+            Assert.Equal("Foo", scanner.CurrentToken.GetText(expression));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.LeftParenthesis));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.ItemList));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.RightParenthesis));
 
-            scanner = new Scanner("Foo( simplestring )", ParserOptions.AllowAll);
+            expression = "Foo( simplestring )";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Function));
-            Assert.Equal("Foo", scanner.CurrentToken.Text);
+            Assert.Equal("Foo", scanner.CurrentToken.GetText(expression));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.LeftParenthesis));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.String));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.RightParenthesis));
 
-            scanner = new Scanner("Foo( 'Not a Simple String' )", ParserOptions.AllowAll);
+            expression = "Foo( 'Not a Simple String' )";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Function));
-            Assert.Equal("Foo", scanner.CurrentToken.Text);
+            Assert.Equal("Foo", scanner.CurrentToken.GetText(expression));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.LeftParenthesis));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.String));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.RightParenthesis));
 
-            scanner = new Scanner("Foo( 'Not a Simple String', 1234 )", ParserOptions.AllowAll);
+            expression = "Foo( 'Not a Simple String', 1234 )";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Function));
-            Assert.Equal("Foo", scanner.CurrentToken.Text);
+            Assert.Equal("Foo", scanner.CurrentToken.GetText(expression));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.LeftParenthesis));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.String));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Comma));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Numeric));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.RightParenthesis));
 
-            scanner = new Scanner("Foo( $(Property), 'Not a Simple String', 1234 )", ParserOptions.AllowAll);
+            expression = "Foo( $(Property), 'Not a Simple String', 1234 )";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Function));
-            Assert.Equal("Foo", scanner.CurrentToken.Text);
+            Assert.Equal("Foo", scanner.CurrentToken.GetText(expression));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.LeftParenthesis));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Property));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Comma));
@@ -573,9 +596,10 @@ namespace Microsoft.Build.UnitTests
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Numeric));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.RightParenthesis));
 
-            scanner = new Scanner("Foo( @(ItemList), $(Property), simplestring, 'Not a Simple String', 1234 )", ParserOptions.AllowAll);
+            expression = "Foo( @(ItemList), $(Property), simplestring, 'Not a Simple String', 1234 )";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Function));
-            Assert.Equal("Foo", scanner.CurrentToken.Text);
+            Assert.Equal("Foo", scanner.CurrentToken.GetText(expression));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.LeftParenthesis));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.ItemList));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Comma));
@@ -592,28 +616,26 @@ namespace Microsoft.Build.UnitTests
         [Fact]
         public void KnownFunctionNameTokens()
         {
-            // Exists and HasTrailingSlash are matched without regard to case and return shared tokens.
-            AssertFirstToken("Exists('a')", Token.Exists);
-            AssertFirstToken("EXISTS ('a')", Token.Exists);
-            AssertFirstToken("HasTrailingSlash('a')", Token.HasTrailingSlash);
-            AssertFirstToken("hastrailingslash ('a')", Token.HasTrailingSlash);
+            // Exists and HasTrailingSlash are matched without regard to case, and keep the name as written.
+            AssertFirstToken("Exists('a')", TokenKind.Exists, "Exists");
+            AssertFirstToken("EXISTS ('a')", TokenKind.Exists, "EXISTS");
+            AssertFirstToken("HasTrailingSlash('a')", TokenKind.HasTrailingSlash, "HasTrailingSlash");
+            AssertFirstToken("hastrailingslash ('a')", TokenKind.HasTrailingSlash, "hastrailingslash");
 
             // Other names followed by '(' are Function tokens with the name as written.
-            Scanner scanner = new("ExistsX('a')", ParserOptions.AllowAll);
-            scanner.Advance().ShouldBeTrue();
-            scanner.CurrentToken.Kind.ShouldBe(TokenKind.Function);
-            scanner.CurrentToken.Text.ShouldBe("ExistsX");
+            AssertFirstToken("ExistsX('a')", TokenKind.Function, "ExistsX");
 
             // Without '(', a function name is just a simple string.
-            scanner = new("Exists", ParserOptions.AllowAll);
+            Scanner scanner = new("Exists", ParserOptions.AllowAll);
             scanner.Advance().ShouldBeTrue();
             scanner.CurrentToken.Kind.ShouldBe(TokenKind.String);
 
-            static void AssertFirstToken(string expression, Token expected)
+            static void AssertFirstToken(string expression, TokenKind expectedKind, string expectedText)
             {
                 Scanner scanner = new(expression, ParserOptions.AllowAll);
                 scanner.Advance().ShouldBeTrue();
-                scanner.CurrentToken.ShouldBeSameAs(expected);
+                scanner.CurrentToken.Kind.ShouldBe(expectedKind);
+                scanner.CurrentToken.GetText(expression).ShouldBe(expectedText);
             }
         }
 
@@ -638,7 +660,7 @@ namespace Microsoft.Build.UnitTests
 
             // The token keeps the keyword as written.
             scanner.CurrentToken.Kind.ShouldBe(isTruthy ? TokenKind.Truthy : TokenKind.Falsy);
-            scanner.CurrentToken.Text.ShouldBe(expression);
+            scanner.CurrentToken.GetText(expression).ShouldBe(expression);
         }
 
         [Theory]
@@ -678,7 +700,7 @@ namespace Microsoft.Build.UnitTests
 
             // The token keeps the text as written, without the quotes.
             scanner.CurrentToken.Kind.ShouldBe(isTruthy ? TokenKind.Truthy : TokenKind.Falsy);
-            scanner.CurrentToken.Text.ShouldBe(expectedText);
+            scanner.CurrentToken.GetText(expression).ShouldBe(expectedText);
         }
 
         [Theory]
@@ -756,11 +778,12 @@ namespace Microsoft.Build.UnitTests
         [Fact]
         public void BooleanKeywordFollowedByParenthesisIsFunction()
         {
-            Scanner scanner = new("true('a')", ParserOptions.AllowAll);
+            string expression = "true('a')";
+            Scanner scanner = new(expression, ParserOptions.AllowAll);
             scanner.Advance().ShouldBeTrue();
 
             scanner.CurrentToken.Kind.ShouldBe(TokenKind.Function);
-            scanner.CurrentToken.Text.ShouldBe("true");
+            scanner.CurrentToken.GetText(expression).ShouldBe("true");
         }
 
         /// <summary>
@@ -768,25 +791,29 @@ namespace Microsoft.Build.UnitTests
         [Fact]
         public void ComplexTests1()
         {
-            Scanner scanner = new Scanner("'String with a $(Property) inside'", ParserOptions.AllowAll);
+            string expression = "'String with a $(Property) inside'";
+            Scanner scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.ExpandableString));
-            Assert.Equal("String with a $(Property) inside", scanner.CurrentToken.Text);
+            Assert.Equal("String with a $(Property) inside", scanner.CurrentToken.GetText(expression));
 
             scanner = new Scanner("'String with an embedded \\' in it'", ParserOptions.AllowAll);
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.String));
             // Assert.AreEqual(String.Compare("String with an embedded ' in it", scanner.CurrentToken.Text), 0);
 
-            scanner = new Scanner("'String with a $(Property) inside'", ParserOptions.AllowAll);
+            expression = "'String with a $(Property) inside'";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.ExpandableString));
-            Assert.Equal("String with a $(Property) inside", scanner.CurrentToken.Text);
+            Assert.Equal("String with a $(Property) inside", scanner.CurrentToken.GetText(expression));
 
-            scanner = new Scanner("@(list, ' ')", ParserOptions.AllowAll);
+            expression = "@(list, ' ')";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.ItemList));
-            Assert.Equal("@(list, ' ')", scanner.CurrentToken.Text);
+            Assert.Equal("@(list, ' ')", scanner.CurrentToken.GetText(expression));
 
-            scanner = new Scanner("@(files->'%(Filename)')", ParserOptions.AllowAll);
+            expression = "@(files->'%(Filename)')";
+            scanner = new Scanner(expression, ParserOptions.AllowAll);
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.ItemList));
-            Assert.Equal("@(files->'%(Filename)')", scanner.CurrentToken.Text);
+            Assert.Equal("@(files->'%(Filename)')", scanner.CurrentToken.GetText(expression));
         }
 
         /// <summary>
