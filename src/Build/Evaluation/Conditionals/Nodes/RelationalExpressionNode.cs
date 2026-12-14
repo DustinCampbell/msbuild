@@ -77,7 +77,7 @@ internal abstract class RelationalExpressionNode : BinaryExpressionNode
             // Show the unexpanded and expanded values of an operand in the error message.
             ProjectErrorUtilities.ThrowInvalidProject(
                 state.ElementLocation,
-                "ComparisonOnNonNumericExpression",
+                ResourceNames.ComparisonOnNonNumericExpression,
                 state.Condition,
                 isLeftNum ? Right.GetUnexpandedValue(state) : Left.GetUnexpandedValue(state),
                 isLeftNum ? Right.GetExpandedValue(state) : Left.GetExpandedValue(state));

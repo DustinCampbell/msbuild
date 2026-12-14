@@ -28,7 +28,7 @@ internal sealed class NotExpressionNode : BooleanExpressionNode
         {
             ProjectErrorUtilities.ThrowInvalidProject(
                 state.ElementLocation,
-                "ExpressionDoesNotEvaluateToBoolean",
+                ResourceNames.ExpressionDoesNotEvaluateToBoolean,
                 Operand.GetUnexpandedValue(state),
                 Operand.GetExpandedValue(state),
                 state.Condition);

@@ -96,7 +96,7 @@ internal abstract class ExpressionNode
         {
             ProjectErrorUtilities.ThrowInvalidProject(
                 state.ElementLocation,
-                "ConditionNotBooleanDetail",
+                ResourceNames.ConditionNotBooleanDetail,
                 state.Condition,
                 GetExpandedValue(state));
         }

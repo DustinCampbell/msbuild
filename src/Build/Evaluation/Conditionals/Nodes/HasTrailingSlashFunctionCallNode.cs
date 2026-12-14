@@ -64,7 +64,7 @@ internal sealed class HasTrailingSlashFunctionCallNode(string argument) : Functi
             default:
                 ProjectErrorUtilities.ThrowInvalidProject(
                     state.ElementLocation,
-                    "CannotPassMultipleItemsIntoScalarFunction",
+                    ResourceNames.CannotPassMultipleItemsIntoScalarFunction,
                     "HasTrailingSlash",
                     argument,
                     state.ExpandIntoString(argument));

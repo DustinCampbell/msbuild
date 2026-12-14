@@ -22,7 +22,7 @@ internal sealed class InvalidArgCountFunctionCallNode(int argumentCount, int exp
     {
         ProjectErrorUtilities.ThrowInvalidProject(
             state.ElementLocation,
-            "IncorrectNumberOfFunctionArguments",
+            ResourceNames.IncorrectNumberOfFunctionArguments,
             state.Condition,
             _argumentCount,
             _expectedCount);

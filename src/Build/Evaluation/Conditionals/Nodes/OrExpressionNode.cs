@@ -26,7 +26,7 @@ internal sealed class OrExpressionNode : BinaryExpressionNode
         {
             ProjectErrorUtilities.ThrowInvalidProject(
                 state.ElementLocation,
-                "ExpressionDoesNotEvaluateToBoolean",
+                ResourceNames.ExpressionDoesNotEvaluateToBoolean,
                 Left.GetUnexpandedValue(state),
                 Left.GetExpandedValue(state),
                 state.Condition);
@@ -42,7 +42,7 @@ internal sealed class OrExpressionNode : BinaryExpressionNode
         {
             ProjectErrorUtilities.ThrowInvalidProject(
                 state.ElementLocation,
-                "ExpressionDoesNotEvaluateToBoolean",
+                ResourceNames.ExpressionDoesNotEvaluateToBoolean,
                 Right.GetUnexpandedValue(state),
                 Right.GetExpandedValue(state),
                 state.Condition);

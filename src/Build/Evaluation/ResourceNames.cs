@@ -11,11 +11,27 @@ internal static class ResourceNames
     public const string BuiltInMetadataNotAllowedInThisConditional = nameof(BuiltInMetadataNotAllowedInThisConditional);
 
     /// <summary>
+    ///  MSB4115: The "{0}" function only accepts a scalar value, but its argument "{1}" evaluates to "{2}" which is not a
+    ///  scalar value.
+    /// </summary>
+    public const string CannotPassMultipleItemsIntoScalarFunction = nameof(CannotPassMultipleItemsIntoScalarFunction);
+
+    /// <summary>
+    ///  MSB4086: A numeric comparison was attempted on "{1}" that evaluates to "{2}" instead of a number, in condition "{0}".
+    /// </summary>
+    public const string ComparisonOnNonNumericExpression = nameof(ComparisonOnNonNumericExpression);
+
+    /// <summary>
     ///  MSB4130: The condition "{0}" may have been evaluated incorrectly in an earlier version
     ///  of MSBuild. Please verify that the order of the AND and OR clauses is written as intended.
     ///  To avoid this warning, add parentheses to make the evaluation order explicit.
     /// </summary>
     public const string ConditionMaybeEvaluatedIncorrectly = nameof(ConditionMaybeEvaluatedIncorrectly);
+
+    /// <summary>
+    ///  MSB4113: Specified condition "{0}" evaluates to "{1}" instead of a boolean.
+    /// </summary>
+    public const string ConditionNotBooleanDetail = nameof(ConditionNotBooleanDetail);
 
     /// <summary>
     ///  MSB4191: The reference to custom metadata "{2}" at position {1} is not allowed in this condition "{0}".
@@ -26,6 +42,16 @@ internal static class ResourceNames
     ///  end of input
     /// </summary>
     public const string EndOfInputTokenName = nameof(EndOfInputTokenName);
+
+    /// <summary>
+    ///  MSB4100: Expected "{0}" to evaluate to a boolean instead of "{1}", in condition "{2}".
+    /// </summary>
+    public const string ExpressionDoesNotEvaluateToBoolean = nameof(ExpressionDoesNotEvaluateToBoolean);
+
+    /// <summary>
+    ///  MSB4088: Condition "{0}" is improperly constructed.
+    /// </summary>
+    public const string IllFormedCondition = nameof(IllFormedCondition);
 
     /// <summary>
     ///  MSB4105: Found an unexpected character '{2}' at position {1} in condition "{0}". Did you intend to use "=="?
@@ -89,9 +115,19 @@ internal static class ResourceNames
     public const string IllFormedQuotedStringInCondition = nameof(IllFormedQuotedStringInCondition);
 
     /// <summary>
+    ///  MSB4089: Incorrect number of arguments to function in condition "{0}". Found {1} argument(s) when expecting {2}.
+    /// </summary>
+    public const string IncorrectNumberOfFunctionArguments = nameof(IncorrectNumberOfFunctionArguments);
+
+    /// <summary>
     ///  MSB4099: A reference to an item list at position {1} is not allowed in this condition "{0}".
     /// </summary>
     public const string ItemListNotAllowedInThisConditional = nameof(ItemListNotAllowedInThisConditional);
+
+    /// <summary>
+    ///  MSB4091: Found a call to an undefined function "{1}" in condition "{0}".
+    /// </summary>
+    public const string UndefinedFunctionCall = nameof(UndefinedFunctionCall);
 
     /// <summary>
     ///  MSB4090: Found an unexpected character '{2}' at position {1} in condition "{0}".

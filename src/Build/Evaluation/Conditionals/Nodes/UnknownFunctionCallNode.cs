@@ -22,7 +22,7 @@ internal sealed class UnknownFunctionCallNode(string name) : FunctionCallNode
     {
         ProjectErrorUtilities.ThrowInvalidProject(
             state.ElementLocation,
-            "UndefinedFunctionCall",
+            ResourceNames.UndefinedFunctionCall,
             state.Condition,
             _name);
 

@@ -62,7 +62,7 @@ internal abstract class EqualityExpressionNode : BinaryExpressionNode
         ProjectErrorUtilities.VerifyThrowInvalidProject(
             Left is not null && Right is not null,
             state.ElementLocation,
-            "IllFormedCondition",
+            ResourceNames.IllFormedCondition,
             state.Condition);
 
         // When at least one side is empty, as in '$(a)' == '', reading an undefined property is reasonable, so tell
@@ -106,7 +106,7 @@ internal abstract class EqualityExpressionNode : BinaryExpressionNode
         ProjectErrorUtilities.VerifyThrowInvalidProject(
             leftExpandedValue is not null && rightExpandedValue is not null,
             state.ElementLocation,
-            "IllFormedCondition",
+            ResourceNames.IllFormedCondition,
             state.Condition);
 
         UpdateConditionedProperties(state);
