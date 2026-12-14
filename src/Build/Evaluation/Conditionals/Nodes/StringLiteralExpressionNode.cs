@@ -9,22 +9,39 @@ using Microsoft.Build.Shared;
 namespace Microsoft.Build.Evaluation;
 
 /// <summary>
-///  A string that needs no expansion: a quoted string such as <c>'Debug'</c>, or an unquoted simple string that isn't a
-///  boolean keyword, such as <c>Debug</c>.
+///  A string that needs no expansion and isn't a boolean: a quoted string such as <c>'Debug'</c>, or an unquoted simple
+///  string such as <c>Debug</c>.
 /// </summary>
-/// <param name="value">The text of the string, without quotes.</param>
 /// <remarks>
-///  The string is converted to a boolean, number, or version as each comparison needs. A quoted string can still be a
-///  boolean, such as <c>'true'</c>. It never reads or writes the evaluation state.
+///  The string is converted to a number or version as each comparison needs. It never reads or writes the evaluation
+///  state.
 /// </remarks>
 [DebuggerDisplay("{DebuggerDisplay,nq}")]
-internal sealed class StringLiteralExpressionNode(string value) : ExpressionNode
+internal sealed class StringLiteralExpressionNode : ExpressionNode
 {
-    private readonly string _value = value;
+    private readonly string _value;
+
+    /// <summary>
+    ///  Initializes a new instance of the <see cref="StringLiteralExpressionNode"/> class.
+    /// </summary>
+    /// <param name="value">The text of the string, without quotes. It must not be a boolean.</param>
+    internal StringLiteralExpressionNode(string value)
+    {
+        // The scanner makes every boolean string a Truthy or Falsy token, so TryBoolEvaluate can always fail.
+        Debug.Assert(!ConversionUtilities.TryConvertStringToBool(value, out _), "A boolean string should be a BooleanLiteralExpressionNode.");
+        _value = value;
+    }
 
     /// <inheritdoc/>
+    /// <remarks>
+    ///  The scanner classifies every string that converts to a boolean as a <see cref="TokenKind.Truthy"/> or
+    ///  <see cref="TokenKind.Falsy"/> token, so a string literal is never a boolean, and this always fails.
+    /// </remarks>
     internal override bool TryBoolEvaluate(ConditionEvaluator.IConditionEvaluationState state, out bool result)
-        => ConversionUtilities.TryConvertStringToBool(_value, out result);
+    {
+        result = default;
+        return false;
+    }
 
     /// <inheritdoc/>
     internal override bool TryNumericEvaluate(ConditionEvaluator.IConditionEvaluationState state, out double result)

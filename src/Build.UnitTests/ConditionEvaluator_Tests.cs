@@ -562,13 +562,11 @@ public class ConditionEvaluator_Tests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("", false, false, false)]
-    [InlineData("true", true, false, false)]
-    [InlineData("17.0", false, true, true)]
-    [InlineData("Current", false, false, false)]
-    [InlineData("literal", false, false, false)]
-    public void LiteralNodeEvaluationDoesNotAccessState(
-        string value, bool convertsToBool, bool convertsToNumber, bool convertsToVersion)
+    [InlineData("", false, false)]
+    [InlineData("17.0", true, true)]
+    [InlineData("Current", false, false)]
+    [InlineData("literal", false, false)]
+    public void LiteralNodeEvaluationDoesNotAccessState(string value, bool convertsToNumber, bool convertsToVersion)
     {
         using TestEnvironment env = TestEnvironment.Create(_output);
         string condition = $"'{value}'";
@@ -579,9 +577,10 @@ public class ConditionEvaluator_Tests(ITestOutputHelper output)
             condition, CreateExpander(FileSystems.Default), ExpanderOptions.ExpandProperties,
             null, env.DefaultTestDirectory.Path, ElementLocation.Empty, FileSystems.Default);
 
+        // Boolean strings are BooleanLiteralExpressionNodes, so a string literal never converts to a boolean.
         node.GetExpandedValue(state).ShouldBe(value);
         node.EvaluatesToEmpty(state).ShouldBe(value.Length == 0);
-        node.TryBoolEvaluate(state, out _).ShouldBe(convertsToBool);
+        node.TryBoolEvaluate(state, out _).ShouldBeFalse();
         node.TryNumericEvaluate(state, out _).ShouldBe(convertsToNumber);
         node.TryVersionEvaluate(state, out _).ShouldBe(convertsToVersion);
     }

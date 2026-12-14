@@ -82,8 +82,8 @@ internal enum TokenKind
     Property,
 
     /// <summary>
-    ///  A string that doesn't need expansion: a quoted string, such as <c>'Debug'</c>, or an unquoted simple string that
-    ///  isn't a boolean keyword, such as <c>Debug</c>.
+    ///  A string that doesn't need expansion and isn't a boolean: a quoted string, such as <c>'Debug'</c>, or an
+    ///  unquoted simple string, such as <c>Debug</c>.
     /// </summary>
     String,
 
@@ -100,14 +100,16 @@ internal enum TokenKind
     Numeric,
 
     /// <summary>
-    ///  An unquoted boolean keyword that means true: <c>true</c>, <c>on</c>, or <c>yes</c>, matched without regard to
-    ///  case.
+    ///  A boolean that means true: <c>true</c>, <c>on</c>, or <c>yes</c>, matched without regard to case. It can be
+    ///  unquoted, or quoted without needing expansion, such as <c>'True'</c>. Quoted, it can also be a negated false
+    ///  keyword, such as <c>'!false'</c>.
     /// </summary>
     Truthy,
 
     /// <summary>
-    ///  An unquoted boolean keyword that means false: <c>false</c>, <c>off</c>, or <c>no</c>, matched without regard to
-    ///  case.
+    ///  A boolean that means false: <c>false</c>, <c>off</c>, or <c>no</c>, matched without regard to case. It can be
+    ///  unquoted, or quoted without needing expansion, such as <c>'False'</c>. Quoted, it can also be a negated true
+    ///  keyword, such as <c>'!true'</c>.
     /// </summary>
     Falsy,
 

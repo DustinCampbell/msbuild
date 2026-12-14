@@ -166,11 +166,15 @@ namespace Microsoft.Build.UnitTests
         }
 
         [Theory]
-        [InlineData("true", true)]
-        [InlineData("Yes", true)]
-        [InlineData("OFF", false)]
-        [InlineData("no", false)]
-        public void BooleanKeywordParsesToBooleanLiteral(string expression, bool expectedValue)
+        [InlineData("true", "true", true)]
+        [InlineData("Yes", "Yes", true)]
+        [InlineData("OFF", "OFF", false)]
+        [InlineData("no", "no", false)]
+        [InlineData("'True'", "True", true)]
+        [InlineData("'!false'", "!false", true)]
+        [InlineData("'off'", "off", false)]
+        [InlineData("'!Yes'", "!Yes", false)]
+        public void BooleanKeywordParsesToBooleanLiteral(string expression, string expectedText, bool expectedValue)
         {
             ParsedCondition tree = new Parser().Parse(expression, ParserOptions.AllowAll, _elementLocation);
 
@@ -178,7 +182,7 @@ namespace Microsoft.Build.UnitTests
             BooleanLiteralExpressionNode node = tree.Root.ShouldBeOfType<BooleanLiteralExpressionNode>();
             node.TryBoolEvaluate(null, out bool value).ShouldBeTrue();
             value.ShouldBe(expectedValue);
-            node.GetUnexpandedValue(null).ShouldBe(expression);
+            node.GetUnexpandedValue(null).ShouldBe(expectedText);
         }
 
         [Fact]

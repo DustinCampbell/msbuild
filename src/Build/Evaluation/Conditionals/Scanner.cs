@@ -34,9 +34,10 @@ namespace Microsoft.Build.Evaluation;
 ///  <para>
 ///   Keywords, the boolean keywords <c>true</c>, <c>false</c>, <c>on</c>, <c>off</c>, <c>yes</c>, and <c>no</c>, and the
 ///   <c>Exists</c> and <c>HasTrailingSlash</c> function names are matched without regard to case, and keywords don't
-///   need surrounding whitespace. Numbers aren't validated here, so malformed numbers such as <c>1.2.3</c> still become
-///   number tokens. The <see cref="ParserOptions"/> passed to the constructor decide whether item lists and item
-///   metadata are allowed.
+///   need surrounding whitespace. A quoted string that doesn't need expansion is also a boolean when its text is a
+///   boolean keyword, optionally negated with a single leading <c>!</c>, as in <c>'!false'</c>. Numbers aren't
+///   validated here, so malformed numbers such as <c>1.2.3</c> still become number tokens. The
+///   <see cref="ParserOptions"/> passed to the constructor decide whether item lists and item metadata are allowed.
 ///  </para>
 ///  <para>
 ///   When the input is malformed, <see cref="Advance"/> returns <see langword="false"/>, and <see cref="ErrorResource"/>,
@@ -843,7 +844,31 @@ internal sealed class Scanner
 
         // Create a token for the content of the string, without the surrounding quotes, then move past the closing quote.
         string text = _text.Substring(start + 1, _position - start - 1);
-        _currentToken = expandable ? Token.ExpandableString(text) : Token.String(text);
+
+        // A string that doesn't need expansion might be a boolean, such as 'true' or '!off'. Boolean spellings are
+        // 2-6 characters long, so only those lengths are checked.
+        if (expandable)
+        {
+            _currentToken = Token.ExpandableString(text);
+        }
+        else if (text.Length is < 2 or > 6)
+        {
+            _currentToken = Token.String(text);
+        }
+        else if (text[0] == '!')
+        {
+            // A single leading '!' negates the keyword, so "!false" is true. Only one is allowed, so "!!true" is a string.
+            _currentToken = TryGetBooleanKeyword(text, 1, text.Length - 1, out bool negatedValue)
+                ? Token.Boolean(!negatedValue, text)
+                : Token.String(text);
+        }
+        else
+        {
+            _currentToken = TryGetBooleanKeyword(text, 0, text.Length, out bool value)
+                ? Token.Boolean(value, text)
+                : Token.String(text);
+        }
+
         _position++;
         return true;
     }
@@ -908,53 +933,67 @@ internal sealed class Scanner
     /// <param name="start">The position of the simple string in the condition.</param>
     /// <param name="length">The length of the simple string.</param>
     /// <returns>
-    ///  A <see cref="TokenKind.Truthy"/> token for <c>true</c>, <c>on</c>, or <c>yes</c>; a
-    ///  <see cref="TokenKind.Falsy"/> token for <c>false</c>, <c>off</c>, or <c>no</c>; otherwise, a
-    ///  <see cref="TokenKind.String"/> token. Keywords are matched without regard to case, and the token's text is the
-    ///  simple string as written.
+    ///  A <see cref="TokenKind.Truthy"/> or <see cref="TokenKind.Falsy"/> token for a boolean keyword; otherwise, a
+    ///  <see cref="TokenKind.String"/> token. The token's text is the simple string as written.
     /// </returns>
     private Token CreateSimpleStringToken(int start, int length)
     {
-        // Like "and" and "or", checking ASCII characters directly matches the same strings as an OrdinalIgnoreCase
-        // comparison.
-        TokenKind kind = length switch
-        {
-            2 when _text[start] is 'o' or 'O'
-                && _text[start + 1] is 'n' or 'N' => TokenKind.Truthy,
-
-            2 when _text[start] is 'n' or 'N'
-                && _text[start + 1] is 'o' or 'O' => TokenKind.Falsy,
-
-            3 when _text[start] is 'y' or 'Y'
-                && _text[start + 1] is 'e' or 'E'
-                && _text[start + 2] is 's' or 'S' => TokenKind.Truthy,
-
-            3 when _text[start] is 'o' or 'O'
-                && _text[start + 1] is 'f' or 'F'
-                && _text[start + 2] is 'f' or 'F' => TokenKind.Falsy,
-
-            4 when _text[start] is 't' or 'T'
-                && _text[start + 1] is 'r' or 'R'
-                && _text[start + 2] is 'u' or 'U'
-                && _text[start + 3] is 'e' or 'E' => TokenKind.Truthy,
-
-            5 when _text[start] is 'f' or 'F'
-                && _text[start + 1] is 'a' or 'A'
-                && _text[start + 2] is 'l' or 'L'
-                && _text[start + 3] is 's' or 'S'
-                && _text[start + 4] is 'e' or 'E' => TokenKind.Falsy,
-
-            _ => TokenKind.String,
-        };
-
         string text = _text.Substring(start, length);
 
-        return kind switch
+        return TryGetBooleanKeyword(text, 0, length, out bool value)
+            ? Token.Boolean(value, text)
+            : Token.String(text);
+    }
+
+    /// <summary>
+    ///  Determines whether a range of a string is a boolean keyword.
+    /// </summary>
+    /// <param name="text">The string that contains the range.</param>
+    /// <param name="start">The position of the range in <paramref name="text"/>.</param>
+    /// <param name="length">The length of the range.</param>
+    /// <param name="value">
+    ///  When this method returns <see langword="true"/>, the value of the keyword: <see langword="true"/> for
+    ///  <c>true</c>, <c>on</c>, or <c>yes</c>, and <see langword="false"/> for <c>false</c>, <c>off</c>, or <c>no</c>.
+    /// </param>
+    /// <returns>
+    ///  <see langword="true"/> if the range is a boolean keyword, matched without regard to case; otherwise,
+    ///  <see langword="false"/>.
+    /// </returns>
+    private static bool TryGetBooleanKeyword(string text, int start, int length, out bool value)
+    {
+        // Like "and" and "or", checking ASCII characters directly matches the same strings as an OrdinalIgnoreCase
+        // comparison. Checking the length first rejects most strings without looking at any characters.
+        switch (length)
         {
-            TokenKind.Truthy => Token.Truthy(text),
-            TokenKind.Falsy => Token.Falsy(text),
-            _ => Token.String(text),
-        };
+            case 2 when text[start] is 'o' or 'O'
+                && text[start + 1] is 'n' or 'N':
+            case 3 when text[start] is 'y' or 'Y'
+                && text[start + 1] is 'e' or 'E'
+                && text[start + 2] is 's' or 'S':
+            case 4 when text[start] is 't' or 'T'
+                && text[start + 1] is 'r' or 'R'
+                && text[start + 2] is 'u' or 'U'
+                && text[start + 3] is 'e' or 'E':
+                value = true;
+                return true;
+
+            case 2 when text[start] is 'n' or 'N'
+                && text[start + 1] is 'o' or 'O':
+            case 3 when text[start] is 'o' or 'O'
+                && text[start + 1] is 'f' or 'F'
+                && text[start + 2] is 'f' or 'F':
+            case 5 when text[start] is 'f' or 'F'
+                && text[start + 1] is 'a' or 'A'
+                && text[start + 2] is 'l' or 'L'
+                && text[start + 3] is 's' or 'S'
+                && text[start + 4] is 'e' or 'E':
+                value = false;
+                return true;
+
+            default:
+                value = false;
+                return false;
+        }
     }
 
     /// <summary>

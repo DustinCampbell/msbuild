@@ -8,10 +8,11 @@ using System.Diagnostics.CodeAnalysis;
 namespace Microsoft.Build.Evaluation;
 
 /// <summary>
-///  An unquoted boolean keyword: <c>true</c>, <c>on</c>, or <c>yes</c> for true, and <c>false</c>, <c>off</c>, or
-///  <c>no</c> for false, in any case.
+///  A boolean keyword, unquoted or quoted: <c>true</c>, <c>on</c>, or <c>yes</c> for true, and <c>false</c>,
+///  <c>off</c>, or <c>no</c> for false, in any case. A quoted keyword can be negated with a leading <c>!</c>, as in
+///  <c>'!false'</c>.
 /// </summary>
-/// <param name="text">The keyword, as written in the condition.</param>
+/// <param name="text">The keyword, as written in the condition, without quotes.</param>
 /// <param name="value">The boolean value of the keyword.</param>
 /// <remarks>
 ///  The scanner decides the value, so evaluation never parses the text. The text is kept as written, because a

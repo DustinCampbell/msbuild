@@ -143,24 +143,17 @@ internal sealed class Token
         => new(TokenKind.Numeric, text);
 
     /// <summary>
-    ///  Creates a <see cref="TokenKind.Truthy"/> token, such as <c>true</c> or <c>Yes</c>.
+    ///  Creates a <see cref="TokenKind.Truthy"/> or <see cref="TokenKind.Falsy"/> token, such as <c>true</c> or
+    ///  <c>'Off'</c>.
     /// </summary>
-    /// <param name="text">The keyword, as written in the condition.</param>
+    /// <param name="value">The boolean value of the token.</param>
+    /// <param name="text">The text of the token, as written in the condition, without quotes.</param>
     /// <returns>
-    ///  A new <see cref="TokenKind.Truthy"/> token.
+    ///  A new <see cref="TokenKind.Truthy"/> token if <paramref name="value"/> is <see langword="true"/>; otherwise, a
+    ///  new <see cref="TokenKind.Falsy"/> token.
     /// </returns>
-    public static Token Truthy(string text)
-        => new(TokenKind.Truthy, text);
-
-    /// <summary>
-    ///  Creates a <see cref="TokenKind.Falsy"/> token, such as <c>false</c> or <c>Off</c>.
-    /// </summary>
-    /// <param name="text">The keyword, as written in the condition.</param>
-    /// <returns>
-    ///  A new <see cref="TokenKind.Falsy"/> token.
-    /// </returns>
-    public static Token Falsy(string text)
-        => new(TokenKind.Falsy, text);
+    public static Token Boolean(bool value, string text)
+        => new(value ? TokenKind.Truthy : TokenKind.Falsy, text);
 
     /// <summary>
     ///  Creates a <see cref="TokenKind.String"/> token, such as <c>'Debug'</c> or <c>Debug</c>.

@@ -648,13 +648,64 @@ namespace Microsoft.Build.UnitTests
         [InlineData("onn")]
         [InlineData("yess")]
         [InlineData("nope")]
-        [InlineData("'true'")]
         public void NonBooleanKeywordStringTokens(string expression)
         {
             Scanner scanner = new(expression, ParserOptions.AllowAll);
             scanner.Advance().ShouldBeTrue();
 
             scanner.CurrentToken.Kind.ShouldBe(TokenKind.String);
+        }
+
+        [Theory]
+        [InlineData("'true'", "true", true)]
+        [InlineData("'True'", "True", true)]
+        [InlineData("'ON'", "ON", true)]
+        [InlineData("'yes'", "yes", true)]
+        [InlineData("'!false'", "!false", true)]
+        [InlineData("'!Off'", "!Off", true)]
+        [InlineData("'!no'", "!no", true)]
+        [InlineData("'false'", "false", false)]
+        [InlineData("'False'", "False", false)]
+        [InlineData("'off'", "off", false)]
+        [InlineData("'No'", "No", false)]
+        [InlineData("'!true'", "!true", false)]
+        [InlineData("'!ON'", "!ON", false)]
+        [InlineData("'!yes'", "!yes", false)]
+        public void QuotedBooleanTokens(string expression, string expectedText, bool isTruthy)
+        {
+            Scanner scanner = new(expression, ParserOptions.AllowAll);
+            scanner.Advance().ShouldBeTrue();
+
+            // The token keeps the text as written, without the quotes.
+            scanner.CurrentToken.Kind.ShouldBe(isTruthy ? TokenKind.Truthy : TokenKind.Falsy);
+            scanner.CurrentToken.Text.ShouldBe(expectedText);
+        }
+
+        [Theory]
+        [InlineData("''")]
+        [InlineData("'!'")]
+        [InlineData("'!!true'")]
+        [InlineData("' true'")]
+        [InlineData("'true '")]
+        [InlineData("'truex'")]
+        [InlineData("'!nope'")]
+        [InlineData("'true;false'")]
+        public void QuotedNonBooleanStringTokens(string expression)
+        {
+            Scanner scanner = new(expression, ParserOptions.AllowAll);
+            scanner.Advance().ShouldBeTrue();
+
+            scanner.CurrentToken.Kind.ShouldBe(TokenKind.String);
+        }
+
+        [Fact]
+        public void QuotedBooleanThatNeedsExpansionIsExpandableString()
+        {
+            // "%74" is an escaped 't', so this is "true" only after expansion. The scanner leaves it to evaluation.
+            Scanner scanner = new("'%74rue'", ParserOptions.AllowAll);
+            scanner.Advance().ShouldBeTrue();
+
+            scanner.CurrentToken.Kind.ShouldBe(TokenKind.ExpandableString);
         }
 
         [Fact]
