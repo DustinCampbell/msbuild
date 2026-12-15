@@ -3,6 +3,9 @@
 
 using System;
 using System.Diagnostics;
+#if NETFRAMEWORK
+using System.Globalization;
+#endif
 using Microsoft.Build.Framework;
 using Microsoft.Build.Shared;
 
@@ -964,72 +967,202 @@ internal sealed class Scanner
     /// </remarks>
     private static bool TryParseBoolean(string text, int start, int length, out bool value)
     {
-        // A single leading '!' flips the result, so "!false" is true.
-        if (length > 1 && text[start] == '!')
+        if (length is < 2 or > 6)
         {
-            if (TryGetBooleanKeyword(text, start + 1, length - 1, out bool negatedValue))
-            {
-                value = !negatedValue;
-                return true;
-            }
-
             value = false;
             return false;
         }
 
-        return TryGetBooleanKeyword(text, start, length, out value);
-    }
+#if NET
+        // On .NET, span comparisons with OrdinalIgnoreCase are fast, and they match exactly the same strings as
+        // OrdinalIgnoreCase string comparisons. Checking the first character skips most comparisons for strings that
+        // can't be booleans.
+        ReadOnlySpan<char> span = text.AsSpan(start, length);
 
-    /// <summary>
-    ///  Determines whether a range of a string is a boolean keyword.
-    /// </summary>
-    /// <param name="text">The string that contains the range.</param>
-    /// <param name="start">The position of the range in <paramref name="text"/>.</param>
-    /// <param name="length">The length of the range.</param>
-    /// <param name="value">
-    ///  When this method returns <see langword="true"/>, the value of the keyword: <see langword="true"/> for
-    ///  <c>true</c>, <c>on</c>, or <c>yes</c>, and <see langword="false"/> for <c>false</c>, <c>off</c>, or <c>no</c>.
-    /// </param>
-    /// <returns>
-    ///  <see langword="true"/> if the range is a boolean keyword, matched without regard to case; otherwise,
-    ///  <see langword="false"/>.
-    /// </returns>
-    private static bool TryGetBooleanKeyword(string text, int start, int length, out bool value)
-    {
-        // Like "and" and "or", checking ASCII characters directly matches the same strings as an OrdinalIgnoreCase
-        // comparison. Checking the length first rejects most strings without looking at any characters.
+        switch (span.Length)
+        {
+            case 2 when span[0] is 'o' or 'O' or 'n' or 'N': // on, no
+                if (span.Equals("on", StringComparison.OrdinalIgnoreCase))
+                {
+                    value = true;
+                    return true;
+                }
+
+                if (span.Equals("no", StringComparison.OrdinalIgnoreCase))
+                {
+                    value = false;
+                    return true;
+                }
+
+                break;
+
+            case 3 when span[0] is 'y' or 'Y' or 'o' or 'O' or '!': // yes, off, !on, !no
+                if (span.Equals("yes", StringComparison.OrdinalIgnoreCase) ||
+                    span.Equals("!no", StringComparison.OrdinalIgnoreCase))
+                {
+                    value = true;
+                    return true;
+                }
+
+                if (span.Equals("off", StringComparison.OrdinalIgnoreCase) ||
+                    span.Equals("!on", StringComparison.OrdinalIgnoreCase))
+                {
+                    value = false;
+                    return true;
+                }
+
+                break;
+
+            case 4 when span[0] is 't' or 'T' or '!': // true, !yes, !off
+                if (span.Equals("true", StringComparison.OrdinalIgnoreCase) ||
+                    span.Equals("!off", StringComparison.OrdinalIgnoreCase))
+                {
+                    value = true;
+                    return true;
+                }
+
+                if (span.Equals("!yes", StringComparison.OrdinalIgnoreCase))
+                {
+                    value = false;
+                    return true;
+                }
+
+                break;
+
+            case 5 when span[0] is 'f' or 'F' or '!': // false, !true
+                if (span.Equals("false", StringComparison.OrdinalIgnoreCase) ||
+                    span.Equals("!true", StringComparison.OrdinalIgnoreCase))
+                {
+                    value = false;
+                    return true;
+                }
+
+                break;
+
+            case 6 when span[0] is '!': // !false
+                if (span.Equals("!false", StringComparison.OrdinalIgnoreCase))
+                {
+                    value = true;
+                    return true;
+                }
+
+                break;
+        }
+
+#else
+        // On .NET Framework, spans come from System.Memory and can be slower, and string.Compare with
+        // OrdinalIgnoreCase does more work than needed for these short keywords. So Matches compares the characters
+        // directly instead.
         switch (length)
         {
-            case 2 when text[start] is 'o' or 'O'
-                && text[start + 1] is 'n' or 'N':
-            case 3 when text[start] is 'y' or 'Y'
-                && text[start + 1] is 'e' or 'E'
-                && text[start + 2] is 's' or 'S':
-            case 4 when text[start] is 't' or 'T'
-                && text[start + 1] is 'r' or 'R'
-                && text[start + 2] is 'u' or 'U'
-                && text[start + 3] is 'e' or 'E':
-                value = true;
-                return true;
+            case 2 when text[start] is 'o' or 'O' or 'n' or 'N': // on, no
+                if (Matches("on", text, start))
+                {
+                    value = true;
+                    return true;
+                }
 
-            case 2 when text[start] is 'n' or 'N'
-                && text[start + 1] is 'o' or 'O':
-            case 3 when text[start] is 'o' or 'O'
-                && text[start + 1] is 'f' or 'F'
-                && text[start + 2] is 'f' or 'F':
-            case 5 when text[start] is 'f' or 'F'
-                && text[start + 1] is 'a' or 'A'
-                && text[start + 2] is 'l' or 'L'
-                && text[start + 3] is 's' or 'S'
-                && text[start + 4] is 'e' or 'E':
-                value = false;
-                return true;
+                if (Matches("no", text, start))
+                {
+                    value = false;
+                    return true;
+                }
 
-            default:
-                value = false;
-                return false;
+                break;
+
+            case 3 when text[start] is 'y' or 'Y' or 'o' or 'O' or '!': // yes, off, !on, !no
+                if (Matches("yes", text, start) ||
+                    Matches("!no", text, start))
+                {
+                    value = true;
+                    return true;
+                }
+
+                if (Matches("off", text, start) ||
+                    Matches("!on", text, start))
+                {
+                    value = false;
+                    return true;
+                }
+
+                break;
+
+            case 4 when text[start] is 't' or 'T' or '!': // true, !yes, !off
+                if (Matches("true", text, start) ||
+                    Matches("!off", text, start))
+                {
+                    value = true;
+                    return true;
+                }
+
+                if (Matches("!yes", text, start))
+                {
+                    value = false;
+                    return true;
+                }
+
+                break;
+
+            case 5 when text[start] is 'f' or 'F' or '!': // false, !true
+                if (Matches("false", text, start) ||
+                    Matches("!true", text, start))
+                {
+                    value = false;
+                    return true;
+                }
+
+                break;
+
+            case 6 when text[start] is '!': // !false
+                if (Matches("!false", text, start))
+                {
+                    value = true;
+                    return true;
+                }
+
+                break;
         }
+#endif
+
+        value = false;
+        return false;
     }
+
+#if NETFRAMEWORK
+    private static readonly TextInfo s_invariantTextInfo = CultureInfo.InvariantCulture.TextInfo;
+
+    /// <summary>
+    ///  Determines whether a range of a string matches a keyword, without regard to case.
+    /// </summary>
+    /// <param name="expected">The keyword to match. The range has the same length.</param>
+    /// <param name="text">The string that contains the range.</param>
+    /// <param name="start">The position of the range in <paramref name="text"/>.</param>
+    /// <returns>
+    ///  <see langword="true"/> if the range matches <paramref name="expected"/>; otherwise, <see langword="false"/>.
+    /// </returns>
+    /// <remarks>
+    ///  This matches the same strings as <see cref="StringComparison.OrdinalIgnoreCase"/> only because .NET
+    ///  Framework's invariant <see cref="TextInfo.ToUpper(char)"/> never maps a non-ASCII character to an ASCII
+    ///  letter. Don't use this on .NET, where it maps <c>ſ</c> (U+017F) to <c>S</c>, so <c>yeſ</c> would match
+    ///  <c>yes</c>.
+    /// </remarks>
+    private static bool Matches(string expected, string text, int start)
+    {
+        TextInfo textInfo = s_invariantTextInfo;
+
+        for (int i = 0; i < expected.Length; i++)
+        {
+            char c1 = text[start + i];
+            char c2 = expected[i];
+            if (c1 != c2 && textInfo.ToUpper(c1) != textInfo.ToUpper(c2))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+#endif
 
     /// <summary>
     ///  Creates the token for a function name that's followed by <c>(</c>.
