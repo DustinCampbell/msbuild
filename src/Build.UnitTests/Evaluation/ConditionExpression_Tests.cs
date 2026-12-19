@@ -13,6 +13,7 @@ using Microsoft.Build.Execution;
 using Microsoft.Build.Experimental.BuildCheck;
 using Microsoft.Build.Experimental.BuildCheck.Infrastructure;
 using Microsoft.Build.Framework;
+using Microsoft.Build.Shared;
 using Microsoft.Build.Shared.FileSystem;
 using Microsoft.Build.UnitTests.BackEnd;
 using Shouldly;
@@ -37,6 +38,16 @@ public class ConditionExpression_Tests(ITestOutputHelper output)
         // Logical operators, short-circuiting, and grouping
         ("true or (SHOULDNOTEVALTHIS)", true),
         ("false and SHOULDNOTEVALTHIS", false),
+        ("false and Exists()", false),
+        ("true or Exists()", true),
+        ("false and Exists('a', 'b')", false),
+        ("false and Exists(,)", false),
+        ("false and HasTrailingSlash()", false),
+        ("false and HasTrailingSlash('a', 'b')", false),
+        ("false and UnknownFunc('a')", false),
+        ("true or UnknownFunc()", true),
+        ("Exists == 'Exists'", true),
+        ("HasTrailingSlash == 'HasTrailingSlash'", true),
         ("(true and false) or true", true),
         ("false or true or false", true),
         ("false or false or false", false),
@@ -211,7 +222,11 @@ public class ConditionExpression_Tests(ITestOutputHelper output)
     [
         // Exists() true cases
         ("exists('a')", true),
+        ("Exists ('a')", true),
         ("exists(a)", true),
+        ("Exists('a') == 'true'", true),
+        ("Exists('a') != 'false'", true),
+        ("Exists('nonexistent') == 'false'", true),
         ("exists('a%3bb')", true), /* semicolon */
         ("exists('a%27b')", true), /* apostrophe */
         ("exists('a;c')", true), /* items */
@@ -253,7 +268,16 @@ public class ConditionExpression_Tests(ITestOutputHelper output)
         (@"HASTRAILINGSLASH('foo\')", true),
         (@"!HasTrailingSlash('foo')", true),
         (@"HasTrailingSlash('foo/')", true),
+        (@"HasTrailingSlash ('foo/')", true),
+        (@"HasTrailingSlash('foo%3b/')", true),
+        (@"HasTrailingSlash('foo%3b')", false),
         (@"HasTrailingSlash($(has_trailing_slash))", true),
+        (@"HasTrailingSlash(@(v))", false),
+        (@"HasTrailingSlash(@(nonexistent))", false),
+        (@"HasTrailingSlash(1)", false),
+        (@"HasTrailingSlash(foo)", false),
+        (@"HasTrailingSlash('foo/') == 'true'", true),
+        (@"HasTrailingSlash('foo') == 'false'", true),
         (@"hastrailingslash('foo')", false),
         (@"hastrailingslash('')", false),
         (@"HasTrailingSlash($(nonexistent))", false),
@@ -484,6 +508,8 @@ public class ConditionExpression_Tests(ITestOutputHelper output)
         "1>=$(b)",
         "'a'>'a'",
         "$(a)>0",
+        "Exists('a') > 1",
+        "1 < HasTrailingSlash('foo/')",
     ];
 
     public static TheoryData<string> InvalidVersionComparisonTests { get; } =
@@ -571,6 +597,85 @@ public class ConditionExpression_Tests(ITestOutputHelper output)
     [MemberData(nameof(HasTrailingSlashExpressionTests))]
     public void HasTrailingSlashExpressions(string expression, bool expected)
         => Evaluate(expression).ShouldBe(expected, $"expected {expected} from '{expression}'");
+
+    /// <summary>
+    ///  Verifies that an unexpected function token reports <c>MSB4092</c> with the exact casing from the condition.
+    /// </summary>
+    /// <param name="expression">The malformed condition expression.</param>
+    /// <param name="expectedToken">The expected token text reported in the diagnostic.</param>
+    /// <param name="expectedPosition">The expected one-based character position reported in the diagnostic.</param>
+    [Theory]
+    [InlineData("true exists('a')", "exists", 6)]
+    [InlineData("true EXISTS('a')", "EXISTS", 6)]
+    [InlineData("true hasTrailingSlash('a')", "hasTrailingSlash", 6)]
+    [InlineData("true HASTRAILINGSLASH('a')", "HASTRAILINGSLASH", 6)]
+    [InlineData("Exists(exists('a'))", "exists", 8)]
+    [InlineData("Exists(HASTRAILINGSLASH('a'))", "HASTRAILINGSLASH", 8)]
+    public void UnexpectedFunctionTokenPreservesCasing(string expression, string expectedToken, int expectedPosition)
+    {
+        InvalidProjectFileException ex = Should.Throw<InvalidProjectFileException>(() => Evaluate(expression));
+        ex.ErrorCode.ShouldBe("MSB4092");
+        ex.Message.ShouldContain(ResourceUtilities.FormatResourceStringStripCodeAndKeyword(
+            "UnexpectedTokenInCondition", expression, expectedToken, expectedPosition));
+    }
+
+    /// <summary>
+    ///  Verifies that built-in function calls with the wrong argument count report <c>MSB4089</c>
+    ///  with the observed argument count.
+    /// </summary>
+    /// <param name="expression">The condition expression with an invalid argument count.</param>
+    /// <param name="expectedActualCount">The argument count expected in the diagnostic.</param>
+    [Theory]
+    [InlineData("Exists()", 0)]
+    [InlineData("Exists( )", 0)]
+    [InlineData("Exists('a', 'b')", 2)]
+    [InlineData("Exists(,)", 2)]
+    [InlineData("Exists('a', )", 2)]
+    [InlineData("HasTrailingSlash()", 0)]
+    [InlineData("HasTrailingSlash('a', 'b')", 2)]
+    [InlineData("HasTrailingSlash(,,)", 3)]
+    public void FunctionCallIncorrectArgumentCount(string expression, int expectedActualCount)
+    {
+        InvalidProjectFileException ex = Should.Throw<InvalidProjectFileException>(() => Evaluate(expression));
+        ex.ErrorCode.ShouldBe("MSB4089");
+        ex.Message.ShouldContain(ResourceUtilities.FormatResourceStringStripCodeAndKeyword(
+            "IncorrectNumberOfFunctionArguments", expression, expectedActualCount, 1));
+    }
+
+    /// <summary>
+    ///  Verifies that calls to unknown condition functions report <c>MSB4091</c> with the original function name.
+    /// </summary>
+    /// <param name="expression">The condition expression calling an undefined function.</param>
+    /// <param name="expectedFunctionName">The function name expected in the diagnostic.</param>
+    [Theory]
+    [InlineData("UnknownFunc('a')", "UnknownFunc")]
+    [InlineData("unknownFunc()", "unknownFunc")]
+    [InlineData("NonExistent('a', 'b')", "NonExistent")]
+    public void UndefinedFunctionCallError(string expression, string expectedFunctionName)
+    {
+        InvalidProjectFileException ex = Should.Throw<InvalidProjectFileException>(() => Evaluate(expression));
+        ex.ErrorCode.ShouldBe("MSB4091");
+        ex.Message.ShouldContain(ResourceUtilities.FormatResourceStringStripCodeAndKeyword(
+            "UndefinedFunctionCall", expression, expectedFunctionName));
+    }
+
+    /// <summary>
+    ///  Verifies that passing multiple items into <c>HasTrailingSlash</c> reports <c>MSB4115</c>.
+    /// </summary>
+    /// <param name="expression">The condition expression passing multiple items.</param>
+    /// <param name="expectedArgument">The unexpanded argument expected in the diagnostic.</param>
+    /// <param name="expectedExpandedValue">The expanded value expected in the diagnostic.</param>
+    [Theory]
+    [InlineData("HasTrailingSlash('a;b')", "a;b", "a;b")]
+    [InlineData("HasTrailingSlash($(a_semi_c))", "$(a_semi_c)", "a;c")]
+    [InlineData("HasTrailingSlash(@(z))", "@(z)", "xxx;yyy")]
+    public void HasTrailingSlashMultipleItemsError(string expression, string expectedArgument, string expectedExpandedValue)
+    {
+        InvalidProjectFileException ex = Should.Throw<InvalidProjectFileException>(() => Evaluate(expression));
+        ex.ErrorCode.ShouldBe("MSB4115");
+        ex.Message.ShouldContain(ResourceUtilities.FormatResourceStringStripCodeAndKeyword(
+            "CannotPassMultipleItemsIntoScalarFunction", "HasTrailingSlash", expectedArgument, expectedExpandedValue));
+    }
 
     /// <summary>
     ///  Verifies the <see cref="PropertyReadContext"/> recorded when expanding an uninitialized property
