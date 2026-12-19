@@ -2,13 +2,19 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Microsoft.Build.Collections;
 using Microsoft.Build.Construction;
+using Microsoft.Build.Engine.UnitTests;
 using Microsoft.Build.Evaluation;
 using Microsoft.Build.Exceptions;
 using Microsoft.Build.Execution;
+using Microsoft.Build.Experimental.BuildCheck;
+using Microsoft.Build.Experimental.BuildCheck.Infrastructure;
+using Microsoft.Build.Framework;
 using Microsoft.Build.Shared.FileSystem;
+using Microsoft.Build.UnitTests.BackEnd;
 using Shouldly;
 using Xunit;
 
@@ -567,6 +573,60 @@ public class ConditionExpression_Tests(ITestOutputHelper output)
         => Evaluate(expression).ShouldBe(expected, $"expected {expected} from '{expression}'");
 
     /// <summary>
+    ///  Verifies the <see cref="PropertyReadContext"/> recorded when expanding an uninitialized property
+    ///  in conditional expressions.
+    /// </summary>
+    /// <param name="expression">The condition expression containing <c>$(nonexistent)</c>.</param>
+    /// <param name="expectOneSideEmpty">
+    ///  <see langword="true"/> if <see cref="PropertyReadContext.ConditionEvaluationWithOneSideEmpty"/> is expected;
+    ///  otherwise, <see langword="false"/> for <see cref="PropertyReadContext.ConditionEvaluation"/>.
+    /// </param>
+    [Theory]
+    [InlineData("'$(nonexistent)' == ''", true)]
+    [InlineData("'$(nonexistent)' == 'foo'", false)]
+    [InlineData("Exists($(nonexistent))", false)]
+    [InlineData("HasTrailingSlash($(nonexistent))", false)]
+    [InlineData("!Exists($(nonexistent)) == 'true'", false)]
+    [InlineData("!HasTrailingSlash($(nonexistent)) == 'true'", false)]
+    // BUG (https://github.com/dotnet/msbuild/issues/15908): FunctionCallExpressionNode inherits
+    // OperatorExpressionNode.IsUnexpandedValueEmpty(), which returns true when LeftChild and
+    // RightChild are null, causing == and != comparisons to report ConditionEvaluationWithOneSideEmpty.
+    [InlineData("Exists($(nonexistent)) == 'true'", true)]
+    [InlineData("Exists($(nonexistent)) != 'false'", true)]
+    [InlineData("'true' == Exists($(nonexistent))", true)]
+    [InlineData("Exists('a') == $(nonexistent)", true)]
+    [InlineData("HasTrailingSlash($(nonexistent)) == 'true'", true)]
+    [InlineData("HasTrailingSlash($(nonexistent)) != 'false'", true)]
+    public void UninitializedPropertyReadContext(string expression, bool expectOneSideEmpty)
+    {
+        PropertyReadRecordingLoggingService loggingService = new();
+        TestLoggingContext loggingContext = new(loggingService, new BuildEventContext(1, 2, 3, 4));
+        Expander<ProjectPropertyInstance, ProjectItemInstance> expander = new(
+            new PropertyDictionary<ProjectPropertyInstance>(),
+            FileSystems.Default,
+            loggingContext);
+
+        _ = ConditionEvaluator.EvaluateCondition(
+            expression,
+            ParserOptions.AllowAll,
+            expander,
+            ExpanderOptions.ExpandProperties,
+            Directory.GetCurrentDirectory(),
+            ElementLocation.Empty,
+            FileSystems.Default,
+            loggingContext);
+
+        PropertyReadContext expectedContext = expectOneSideEmpty
+            ? PropertyReadContext.ConditionEvaluationWithOneSideEmpty
+            : PropertyReadContext.ConditionEvaluation;
+
+        PropertyReadInfo read = loggingService.PropertyReads.ShouldHaveSingleItem();
+        read.PropertyName.Substring(read.StartIndex, read.Length).ShouldBe("nonexistent");
+        read.IsUninitialized.ShouldBeTrue();
+        read.PropertyReadContext.ShouldBe(expectedContext);
+    }
+
+    /// <summary>
     ///  Verifies that syntactically invalid conditional expressions throw
     ///  <see cref="InvalidProjectFileException"/>.
     /// </summary>
@@ -681,5 +741,13 @@ public class ConditionExpression_Tests(ITestOutputHelper output)
             FileSystems.Default);
 
         return state.Evaluate(condition);
+    }
+
+    private sealed class PropertyReadRecordingLoggingService : MockLoggingService, IBuildEngineDataRouter
+    {
+        public List<PropertyReadInfo> PropertyReads { get; } = [];
+
+        void IBuildEngineDataRouter.ProcessPropertyRead(PropertyReadInfo propertyReadInfo, CheckLoggingContext checkContext)
+            => PropertyReads.Add(propertyReadInfo);
     }
 }
