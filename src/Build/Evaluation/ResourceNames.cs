@@ -11,6 +11,11 @@ internal static class ResourceNames
     public const string BuiltInMetadataNotAllowedInThisConditional = nameof(BuiltInMetadataNotAllowedInThisConditional);
 
     /// <summary>
+    ///  MSB4115: The "{0}" function only accepts a scalar value, but its argument "{1}" evaluates to "{2}" which is not a scalar value.
+    /// </summary>
+    public const string CannotPassMultipleItemsIntoScalarFunction = nameof(CannotPassMultipleItemsIntoScalarFunction);
+
+    /// <summary>
     ///  MSB4130: The condition "{0}" may have been evaluated incorrectly in an earlier version
     ///  of MSBuild. Please verify that the order of the AND and OR clauses is written as intended.
     ///  To avoid this warning, add parentheses to make the evaluation order explicit.
@@ -89,9 +94,19 @@ internal static class ResourceNames
     public const string IllFormedQuotedStringInCondition = nameof(IllFormedQuotedStringInCondition);
 
     /// <summary>
+    ///  MSB4089: Incorrect number of arguments to function in condition "{0}". Found {1} argument(s) when expecting {2}.
+    /// </summary>
+    public const string IncorrectNumberOfFunctionArguments = nameof(IncorrectNumberOfFunctionArguments);
+
+    /// <summary>
     ///  MSB4099: A reference to an item list at position {1} is not allowed in this condition "{0}".
     /// </summary>
     public const string ItemListNotAllowedInThisConditional = nameof(ItemListNotAllowedInThisConditional);
+
+    /// <summary>
+    ///  MSB4091: Found a call to an undefined function "{1}" in condition "{0}".
+    /// </summary>
+    public const string UndefinedFunctionCall = nameof(UndefinedFunctionCall);
 
     /// <summary>
     ///  MSB4090: Found an unexpected character '{2}' at position {1} in condition "{0}".

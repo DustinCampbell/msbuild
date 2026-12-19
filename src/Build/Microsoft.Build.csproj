@@ -464,8 +464,11 @@
     <Compile Include="Evaluation\Conditionals\CharacterUtilities.cs" />
     <Compile Include="Evaluation\Conditionals\ConditionVersion.cs" />
     <Compile Include="Evaluation\Conditionals\EqualExpressionNode.cs" />
+    <Compile Include="Evaluation\Conditionals\ExistsFunctionCallNode.cs" />
     <Compile Include="Evaluation\Conditionals\FunctionCallExpressionNode.cs" />
     <Compile Include="Evaluation\Conditionals\GenericExpressionNode.cs" />
+    <Compile Include="Evaluation\Conditionals\HasTrailingSlashFunctionCallNode.cs" />
+    <Compile Include="Evaluation\Conditionals\InvalidArgCountFunctionCallNode.cs" />
     <Compile Include="Evaluation\Conditionals\MultipleComparisonExpressionNode.cs" />
     <Compile Include="Evaluation\Conditionals\NodeStateStore.cs" />
     <Compile Include="Evaluation\Conditionals\NotEqualExpressionNode.cs" />
@@ -483,6 +486,7 @@
     <Compile Include="Evaluation\Conditionals\Token.cs" />
     <Compile Include="Evaluation\Conditionals\TokenKind.cs" />
     <Compile Include="Evaluation\Conditionals\TokenKindExtensions.cs" />
+    <Compile Include="Evaluation\Conditionals\UnknownFunctionCallNode.cs" />
     <Compile Include="Evaluation\EvaluatorMetadataTable.cs" />
     <Compile Include="Evaluation\IEvaluatorData.cs" />
     <Compile Include="Evaluation\IItem.cs" />

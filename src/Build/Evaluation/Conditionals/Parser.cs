@@ -1,7 +1,7 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Microsoft.Build.BackEnd.Logging;
@@ -44,8 +44,7 @@ namespace Microsoft.Build.Evaluation;
 ///  </para>
 ///  <para>
 ///   Function arguments are limited to <c>argument</c>, so they can't be function calls, comparisons, or
-///   expressions in parentheses. An empty argument, as in <c>Foo(a, )</c>, adds a <see langword="null"/> entry to
-///   the argument list.
+///   expressions in parentheses. An empty argument, as in <c>Foo(a, )</c>, is still counted as an argument.
 ///  </para>
 ///  <para>
 ///   When <c>and</c> and <c>or</c> are mixed at the same level without parentheses, as in <c>a or b and c</c>,
@@ -279,6 +278,8 @@ internal sealed class Parser
         Token current = _scanner.CurrentToken;
         switch (current.Kind)
         {
+            case TokenKind.Exists:
+            case TokenKind.HasTrailingSlash:
             case TokenKind.Function:
                 return FunctionCall(current);
 
@@ -309,39 +310,66 @@ internal sealed class Parser
     /// <summary>
     ///  Parses a <c>function-call</c>: a function name, then its arguments in parentheses, separated by commas.
     /// </summary>
-    /// <param name="name">The <see cref="TokenKind.Function"/> token for the function name, which is the current token.</param>
+    /// <param name="name">The function token for the function name, which is the current token.</param>
     /// <returns>
-    ///  The node for the function call. An empty argument, as in <c>Foo(a, )</c>, adds a <see langword="null"/>
-    ///  entry to its argument list.
+    ///  The specialized node for the function call. Unrecognized functions and invalid argument counts produce
+    ///  deferred-error nodes so short-circuited conditions do not fail during parsing.
     /// </returns>
     /// <exception cref="InvalidProjectFileException">
     ///  The arguments aren't followed by a closing parenthesis, or the scanner reported an error.
     /// </exception>
     private FunctionCallExpressionNode FunctionCall(Token name)
     {
+        Debug.Assert(name.Kind.IsFunction(), "Expected a function token.");
+
         // Move past the function name.
         AdvanceOrThrow();
 
-        // TryConsume() moves past the '(' as well as checking it, so call it outside the assertion
+        // TryConsume() moves past the '(' as well as checking it, so call it outside the assertion.
         bool hasLeftParenthesis = TryConsume(TokenKind.LeftParenthesis);
 
-        // The scanner only creates a Function token when '(' comes next
+        // The scanner only creates a function token when '(' comes next.
         Assumed.True(hasLeftParenthesis, "A function token must be followed by a left parenthesis.");
 
-        var arglist = new List<GenericExpressionNode?>();
+        GenericExpressionNode? firstArgument = null;
+        int argumentCount = 0;
 
-        // Add each argument, including empty ones, until there are no more commas.
+        // Parse each argument, including empty ones, until there are no more commas.
         if (!_scanner.IsNext(TokenKind.RightParenthesis))
         {
             do
             {
-                arglist.Add(Argument());
+                GenericExpressionNode? argument = Argument();
+                if (argumentCount == 0)
+                {
+                    firstArgument = argument;
+                }
+
+                argumentCount++;
             }
             while (TryConsume(TokenKind.Comma));
         }
 
         Expect(TokenKind.RightParenthesis);
-        return new FunctionCallExpressionNode(name.Text, arglist);
+
+        if (name.Kind == TokenKind.Function)
+        {
+            return new UnknownFunctionCallNode(name.Text);
+        }
+
+        if (argumentCount != 1)
+        {
+            return new InvalidArgCountFunctionCallNode(argumentCount, expectedArgumentCount: 1);
+        }
+
+        // When argumentCount == 1, the loop ran once without a comma. If Argument() had returned null,
+        // Expect(TokenKind.RightParenthesis) above would have thrown because the loop only enters when
+        // the next token is not ')'.
+        Assumed.NotNull(firstArgument);
+
+        return name.Kind == TokenKind.Exists
+            ? new ExistsFunctionCallNode(firstArgument)
+            : new HasTrailingSlashFunctionCallNode(firstArgument);
     }
 
     /// <summary>
@@ -468,7 +496,7 @@ internal sealed class Parser
         // Error positions are reported to users as one-based.
         _errorPosition = _scanner.TokenPosition + 1;
         ProjectErrorUtilities.ThrowInvalidProject(
-            _location, ResourceNames.UnexpectedTokenInCondition, _text, _scanner.CurrentToken.Text, _errorPosition);
+            _location, ResourceNames.UnexpectedTokenInCondition, _text, _scanner.GetCurrentTokenText(), _errorPosition);
 
         return default!;
     }

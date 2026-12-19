@@ -8,12 +8,11 @@ using Microsoft.Build.Shared;
 using Shouldly;
 using Xunit;
 
-
-
 #nullable disable
 
 namespace Microsoft.Build.UnitTests
 {
+    [Trait("Category", "conditions")]
     public class ScannerTest
     {
         private MockElementLocation _elementLocation = MockElementLocation.Instance;
@@ -587,6 +586,74 @@ namespace Microsoft.Build.UnitTests
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Comma));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.Numeric));
             Assert.True(scanner.Advance() && scanner.IsNext(TokenKind.RightParenthesis));
+        }
+
+        /// <summary>
+        ///  Verifies that built-in <c>Exists</c> function calls scan as <see cref="TokenKind.Exists"/>
+        ///  while preserving original casing via <see cref="Scanner.GetCurrentTokenText"/>.
+        /// </summary>
+        [Theory]
+        [InlineData("Exists('a')", "Exists")]
+        [InlineData("exists('a')", "exists")]
+        [InlineData("EXISTS ('a')", "EXISTS")]
+        public void ExistsFunctionToken(string expression, string expectedSourceText)
+        {
+            Scanner scanner = new(expression, ParserOptions.AllowAll);
+            scanner.Advance().ShouldBeTrue();
+            scanner.CurrentToken.ShouldBeSameAs(Token.Exists);
+            scanner.CurrentToken.Kind.IsFunction().ShouldBeTrue();
+            scanner.GetCurrentTokenText().ShouldBe(expectedSourceText);
+            scanner.Advance().ShouldBeTrue();
+            scanner.IsNext(TokenKind.LeftParenthesis).ShouldBeTrue();
+        }
+
+        /// <summary>
+        ///  Verifies that built-in <c>HasTrailingSlash</c> function calls scan as
+        ///  <see cref="TokenKind.HasTrailingSlash"/> while preserving original casing via
+        ///  <see cref="Scanner.GetCurrentTokenText"/>.
+        /// </summary>
+        [Theory]
+        [InlineData("HasTrailingSlash('a')", "HasTrailingSlash")]
+        [InlineData("hastrailingslash('a')", "hastrailingslash")]
+        [InlineData("HASTRAILINGSLASH ('a')", "HASTRAILINGSLASH")]
+        public void HasTrailingSlashFunctionToken(string expression, string expectedSourceText)
+        {
+            Scanner scanner = new(expression, ParserOptions.AllowAll);
+            scanner.Advance().ShouldBeTrue();
+            scanner.CurrentToken.ShouldBeSameAs(Token.HasTrailingSlash);
+            scanner.CurrentToken.Kind.IsFunction().ShouldBeTrue();
+            scanner.GetCurrentTokenText().ShouldBe(expectedSourceText);
+            scanner.Advance().ShouldBeTrue();
+            scanner.IsNext(TokenKind.LeftParenthesis).ShouldBeTrue();
+        }
+
+        /// <summary>
+        ///  Verifies that built-in function names without a following <c>(</c> scan as <see cref="TokenKind.String"/>.
+        /// </summary>
+        [Theory]
+        [InlineData("Exists")]
+        [InlineData("HasTrailingSlash")]
+        public void BuiltInFunctionNameWithoutParenthesisScansAsString(string expression)
+        {
+            Scanner scanner = new(expression, ParserOptions.AllowAll);
+            scanner.Advance().ShouldBeTrue();
+            scanner.IsNext(TokenKind.String).ShouldBeTrue();
+            scanner.CurrentToken.Text.ShouldBe(expression);
+        }
+
+        /// <summary>
+        ///  Verifies that function names starting with a built-in function name scan as
+        ///  <see cref="TokenKind.Function"/>.
+        /// </summary>
+        [Theory]
+        [InlineData("ExistsX('a')", "ExistsX")]
+        [InlineData("HasTrailingSlashX('a')", "HasTrailingSlashX")]
+        public void UnknownFunctionNameWithBuiltInPrefixScansAsFunction(string expression, string expectedName)
+        {
+            Scanner scanner = new(expression, ParserOptions.AllowAll);
+            scanner.Advance().ShouldBeTrue();
+            scanner.IsNext(TokenKind.Function).ShouldBeTrue();
+            scanner.CurrentToken.Text.ShouldBe(expectedName);
         }
 
         /// <summary>

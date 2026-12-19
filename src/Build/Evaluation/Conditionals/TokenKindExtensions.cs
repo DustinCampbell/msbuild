@@ -20,4 +20,18 @@ internal static class TokenKindExtensions
     /// </remarks>
     public static bool IsRelationalOperator(this TokenKind kind)
         => (int)kind is >= (int)TokenKind.LessThan and <= (int)TokenKind.GreaterThanOrEqualTo;
+
+    /// <summary>
+    ///  Determines whether <paramref name="kind"/> represents a function name token.
+    /// </summary>
+    /// <param name="kind">The token kind to check.</param>
+    /// <returns>
+    ///  <see langword="true"/> if <paramref name="kind"/> is a built-in or unrecognized function token; otherwise,
+    ///  <see langword="false"/>.
+    /// </returns>
+    /// <remarks>
+    ///  Function token kinds occupy a contiguous range in <see cref="TokenKind"/>.
+    /// </remarks>
+    public static bool IsFunction(this TokenKind kind)
+        => (int)kind is >= (int)TokenKind.Exists and <= (int)TokenKind.Function;
 }

@@ -107,7 +107,17 @@ internal enum TokenKind
     ItemMetadata,
 
     /// <summary>
-    ///  A function name followed by <c>(</c>, such as <c>Exists</c> in <c>Exists('a.txt')</c>.
+    ///  The built-in <c>Exists</c> function name followed by <c>(</c>, matched without regard to case.
+    /// </summary>
+    Exists,
+
+    /// <summary>
+    ///  The built-in <c>HasTrailingSlash</c> function name followed by <c>(</c>, matched without regard to case.
+    /// </summary>
+    HasTrailingSlash,
+
+    /// <summary>
+    ///  An unrecognized function name followed by <c>(</c>, such as <c>Foo</c> in <c>Foo('a.txt')</c>.
     /// </summary>
     Function,
 

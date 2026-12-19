@@ -1,9 +1,7 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#if !NET
 using System;
-#endif
 using System.Diagnostics;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Shared;
@@ -98,6 +96,22 @@ internal sealed class Scanner
     ///  There is no current token until <see cref="Advance"/> has been called, so only read this afterward.
     /// </remarks>
     internal Token CurrentToken => _currentToken!;
+
+    /// <summary>
+    ///  Gets the display text of <see cref="CurrentToken"/> for diagnostics, preserving the original casing from the
+    ///  condition text for built-in function tokens.
+    /// </summary>
+    /// <returns>
+    ///  The text of <see cref="CurrentToken"/>.
+    /// </returns>
+    internal string GetCurrentTokenText()
+    {
+        Token current = _currentToken!;
+
+        return current.Kind is TokenKind.Exists or TokenKind.HasTrailingSlash
+            ? _text.Substring(_tokenPosition, current.Text.Length)
+            : current.Text;
+    }
 
     /// <summary>
     ///  Gets the zero-based index in the expression where <see cref="CurrentToken"/> starts, or -1 if
@@ -890,15 +904,26 @@ internal sealed class Scanner
             return Token.Or;
         }
 
-        int end = _position;
-
         // A name followed by '(' is a function call, even with whitespace in between, as in "Exists ('a')". The '(' is
         // left for the next token.
         SkipWhiteSpace();
 
-        return _position < _text.Length && _text[_position] == '('
-            ? Token.Function(_text.Substring(start, end - start))
-            : Token.String(_text.Substring(start, end - start));
+        if (_position < _text.Length && _text[_position] == '(')
+        {
+            if (length == 6 && string.Compare(_text, start, "Exists", 0, 6, StringComparison.OrdinalIgnoreCase) == 0)
+            {
+                return Token.Exists;
+            }
+
+            if (length == 16 && string.Compare(_text, start, "HasTrailingSlash", 0, 16, StringComparison.OrdinalIgnoreCase) == 0)
+            {
+                return Token.HasTrailingSlash;
+            }
+
+            return Token.Function(_text.Substring(start, length));
+        }
+
+        return Token.String(_text.Substring(start, length));
     }
 
     /// <summary>
