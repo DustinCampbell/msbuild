@@ -16,7 +16,7 @@ namespace Microsoft.Build.Evaluation
     /// <summary>
     /// Evaluates a function expression, such as "Exists('foo')"
     /// </summary>
-    internal sealed class FunctionCallExpressionNode : OperatorExpressionNode
+    internal sealed class FunctionCallExpressionNode : GenericExpressionNode
     {
         private readonly List<GenericExpressionNode> _arguments;
         private readonly string _functionName;
@@ -27,10 +27,37 @@ namespace Microsoft.Build.Evaluation
             _arguments = arguments;
         }
 
+        internal override bool TryBoolEvaluate(ConditionEvaluator.IConditionEvaluationState state, out bool result)
+        {
+            result = BoolEvaluate(state);
+            return true;
+        }
+
+        internal override bool TryNumericEvaluate(ConditionEvaluator.IConditionEvaluationState state, out double result)
+        {
+            result = default;
+            return false;
+        }
+
+        internal override bool TryVersionEvaluate(ConditionEvaluator.IConditionEvaluationState state, out ConditionVersion result)
+        {
+            result = default;
+            return false;
+        }
+
+        internal override string GetExpandedValue(ConditionEvaluator.IConditionEvaluationState state)
+            => null;
+
+        internal override string GetUnexpandedValue(ConditionEvaluator.IConditionEvaluationState state)
+            => null;
+
+        internal override bool IsUnexpandedValueEmpty()
+            => false;
+
         /// <summary>
         /// Evaluate node as boolean
         /// </summary>
-        internal override bool BoolEvaluate(ConditionEvaluator.IConditionEvaluationState state)
+        private bool BoolEvaluate(ConditionEvaluator.IConditionEvaluationState state)
         {
             if (String.Equals(_functionName, "exists", StringComparison.OrdinalIgnoreCase))
             {

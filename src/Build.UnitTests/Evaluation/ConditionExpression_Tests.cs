@@ -693,15 +693,12 @@ public class ConditionExpression_Tests(ITestOutputHelper output)
     [InlineData("HasTrailingSlash($(nonexistent))", false)]
     [InlineData("!Exists($(nonexistent)) == 'true'", false)]
     [InlineData("!HasTrailingSlash($(nonexistent)) == 'true'", false)]
-    // BUG (https://github.com/dotnet/msbuild/issues/15908): FunctionCallExpressionNode inherits
-    // OperatorExpressionNode.IsUnexpandedValueEmpty(), which returns true when LeftChild and
-    // RightChild are null, causing == and != comparisons to report ConditionEvaluationWithOneSideEmpty.
-    [InlineData("Exists($(nonexistent)) == 'true'", true)]
-    [InlineData("Exists($(nonexistent)) != 'false'", true)]
-    [InlineData("'true' == Exists($(nonexistent))", true)]
-    [InlineData("Exists('a') == $(nonexistent)", true)]
-    [InlineData("HasTrailingSlash($(nonexistent)) == 'true'", true)]
-    [InlineData("HasTrailingSlash($(nonexistent)) != 'false'", true)]
+    [InlineData("Exists($(nonexistent)) == 'true'", false)]
+    [InlineData("Exists($(nonexistent)) != 'false'", false)]
+    [InlineData("'true' == Exists($(nonexistent))", false)]
+    [InlineData("Exists('a') == $(nonexistent)", false)]
+    [InlineData("HasTrailingSlash($(nonexistent)) == 'true'", false)]
+    [InlineData("HasTrailingSlash($(nonexistent)) != 'false'", false)]
     public void UninitializedPropertyReadContext(string expression, bool expectOneSideEmpty)
     {
         PropertyReadRecordingLoggingService loggingService = new();
