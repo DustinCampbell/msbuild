@@ -264,25 +264,26 @@ internal sealed class Parser
     /// </returns>
     /// <exception cref="InvalidProjectFileException">The current token can't start an operand.</exception>
     private GenericExpressionNode Operand()
-    {
-        // Checks for the String, ExpandableString, Numeric, Property, ItemMetadata, and ItemList token kinds.
-        GenericExpressionNode? arg = Argument();
+        => Argument() ?? NonArgumentOperand();
 
-        // If it's one of those, return it.
-        if (arg is not null)
+    /// <summary>
+    ///  Parses an operand that is not a simple argument: a function call, a parenthesized expression, or <c>!</c>
+    ///  followed by an operand.
+    /// </summary>
+    /// <returns>
+    ///  The node for the operand.
+    /// </returns>
+    /// <exception cref="InvalidProjectFileException">The current token can't start an operand.</exception>
+    private GenericExpressionNode NonArgumentOperand()
+    {
+        Token current = _scanner.CurrentToken;
+        if (current.Kind.IsFunction())
         {
-            return arg;
+            return FunctionCall(current);
         }
 
-        // If it's not one of those, check for other token kinds.
-        Token current = _scanner.CurrentToken;
         switch (current.Kind)
         {
-            case TokenKind.Exists:
-            case TokenKind.HasTrailingSlash:
-            case TokenKind.Function:
-                return FunctionCall(current);
-
             case TokenKind.LeftParenthesis:
                 {
                     // Move past the '(', then parse the expression inside.

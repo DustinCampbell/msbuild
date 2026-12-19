@@ -908,22 +908,54 @@ internal sealed class Scanner
         // left for the next token.
         SkipWhiteSpace();
 
-        if (_position < _text.Length && _text[_position] == '(')
+        return _position < _text.Length && _text[_position] == '('
+            ? ReadFunctionToken(start, length)
+            : Token.String(_text.Substring(start, length));
+    }
+
+    /// <summary>
+    ///  Classifies a function name at the given slice of <see cref="_text"/> into a built-in or generic function token.
+    /// </summary>
+    /// <param name="start">The zero-based index in <see cref="_text"/> where the function name starts.</param>
+    /// <param name="length">The length of the function name.</param>
+    /// <returns>
+    ///  <see cref="Token.Exists"/> or <see cref="Token.HasTrailingSlash"/> for built-in functions, or a new
+    ///  <see cref="TokenKind.Function"/> token otherwise.
+    /// </returns>
+    private Token ReadFunctionToken(int start, int length)
+        => length switch
         {
-            if (length == 6 && string.Compare(_text, start, "Exists", 0, 6, StringComparison.OrdinalIgnoreCase) == 0)
-            {
-                return Token.Exists;
-            }
+            6 when EqualsAsciiLettersIgnoreCase(_text, start, "exists") => Token.Exists,
+            16 when EqualsAsciiLettersIgnoreCase(_text, start, "hastrailingslash") => Token.HasTrailingSlash,
+            _ => Token.Function(_text.Substring(start, length)),
+        };
 
-            if (length == 16 && string.Compare(_text, start, "HasTrailingSlash", 0, 16, StringComparison.OrdinalIgnoreCase) == 0)
+    /// <summary>
+    ///  Determines whether the slice of <paramref name="text"/> starting at <paramref name="start"/> equals an
+    ///  all-lowercase ASCII letter literal, ignoring ASCII case.
+    /// </summary>
+    /// <param name="text">The source string.</param>
+    /// <param name="start">The zero-based start index in <paramref name="text"/>.</param>
+    /// <param name="asciiLower">An all-lowercase ASCII letter (<c>'a'</c>–<c>'z'</c>) literal to compare against.</param>
+    /// <returns>
+    ///  <see langword="true"/> if the slice matches <paramref name="asciiLower"/> ignoring case; otherwise,
+    ///  <see langword="false"/>.
+    /// </returns>
+    private static bool EqualsAsciiLettersIgnoreCase(string text, int start, string asciiLower)
+    {
+#if NET
+        return text.AsSpan(start, asciiLower.Length).Equals(asciiLower.AsSpan(), StringComparison.OrdinalIgnoreCase);
+#else
+        for (int i = 0; i < asciiLower.Length; i++)
+        {
+            if ((text[start + i] | 0x20) != asciiLower[i])
             {
-                return Token.HasTrailingSlash;
+                return false;
             }
-
-            return Token.Function(_text.Substring(start, length));
         }
 
-        return Token.String(_text.Substring(start, length));
+        return true;
+#endif
     }
 
     /// <summary>
